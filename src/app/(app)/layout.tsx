@@ -2,7 +2,7 @@ import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { CurrencyProvider, CurrencyToggle } from "@/components/currency";
 import { Logo } from "@/components/logo";
-import { InboxLink, MobileTabBar, SideNav } from "@/components/nav";
+import { InboxLink, SideNav } from "@/components/nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { countOpenAlerts, countUnreadInApp } from "@/db/repos/alerts";
 import { getDisplay } from "@/lib/currency-server";
@@ -21,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2">
           Skip to content
         </a>
-        <aside className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur md:z-auto md:bg-surface md:backdrop-blur-none md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:border-r md:border-b-0">
+        <aside className="border-b border-border bg-surface md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:border-r md:border-b-0">
           <div className="flex items-center justify-between px-4 py-3 md:py-4">
             <Link href="/home" aria-label="Limit Gauge home">
               <Logo />
@@ -32,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <InboxLink unread={unreadCount} />
             </div>
           </div>
-          <div className="hidden px-2 pb-2 md:block md:px-3">
+          <div className="px-2 pb-2 md:px-3">
             <SideNav alertCount={openAlerts} />
           </div>
         </aside>
@@ -59,11 +59,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               </form>
             </div>
           </header>
-          <main id="main" className="pb-tabbar mx-auto w-full max-w-6xl flex-1 px-4 pt-5 md:px-6 md:pt-6 md:pb-6">
+          <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 md:px-6">
             {children}
           </main>
         </div>
-        <MobileTabBar alertCount={openAlerts} email={user.email} workspace={workspace.name} />
       </div>
     </CurrencyProvider>
   );
