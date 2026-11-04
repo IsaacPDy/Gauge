@@ -27,6 +27,7 @@ import { getSession } from "@/lib/session";
 import type { MetricDefinition } from "@/lib/types";
 import { formatPercent, formatValue } from "@/lib/units";
 import { applyPlanAllowance, deleteQuota } from "./actions";
+import { ProviderOverview } from "./provider-overview";
 import { QuotaForm } from "./quota-form";
 
 export const metadata = { title: "Usage explorer" };
@@ -75,36 +76,46 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
   const metricOptions = providers.flatMap((p) => getAdapter(p)?.metrics ?? []);
   const topRisk = quotas.filter((q) => q.evaluation?.isEffective && q.evaluation.current !== null).sort((a, b) => riskScore(b) - riskScore(a))[0];
 
-  let metric = getMetric(str(sp.metric));
-  if (!metric || !metricOptions.some((m) => m.key === metric!.key)) {
-    metric = topRisk?.metric ?? metricOptions.find((m) => m.supported) ?? metricOptions[0];
-  }
-  const scopes = scopeOptions(inv, metric);
+  // A metric in the URL opens that metric's detail view; otherwise the page shows every metric of the chosen provider.
+  const requested = getMetric(str(sp.metric));
+  const metric = requested && metricOptions.some((m) => m.key === requested.key) ? requested : undefined;
+  const providerParam = str(sp.provider);
+  const provider =
+    metric?.provider ?? (providers.includes(providerParam) ? providerParam : (topRisk?.metric && providers.includes(topRisk.metric.provider) ? topRisk.metric.provider : providers[0]));
+  const providerMetrics = getAdapter(provider)?.metrics ?? [];
+  const providerResources = monitored.filter((r) => r.provider === provider);
+  const providerAccounts = inv.accounts.filter((a) => providerResources.some((r) => r.account_id === a.id));
+  const scopes = metric
+    ? scopeOptions(inv, metric)
+    : [
+        ...providerAccounts.map((a) => ({ value: `a:${a.id}`, label: `${a.name} (all monitored projects)`, group: "Organizations" })),
+        ...providerResources.map((r) => ({ value: `r:${r.id}`, label: r.name, group: "Resources" })),
+      ];
   let scope = str(sp.scope);
   if (!scopes.some((s) => s.value === scope)) {
-    const fromRisk = topRisk && topRisk.metricKey === metric.key ? (topRisk.resourceId ? `r:${topRisk.resourceId}` : `a:${topRisk.accountId}`) : null;
+    const fromRisk =
+      topRisk && (metric ? topRisk.metricKey === metric.key : topRisk.metric?.provider === provider)
+        ? topRisk.resourceId
+          ? `r:${topRisk.resourceId}`
+          : `a:${topRisk.accountId}`
+        : null;
     scope = fromRisk && scopes.some((s) => s.value === fromRisk) ? fromRisk : (scopes[0]?.value ?? "");
   }
   const range = [7, 30, 90].includes(Number(sp.range)) ? Number(sp.range) : 30;
-  const here = `/usage?${new URLSearchParams({ metric: metric.key, scope, range: String(range) })}`;
+  const here = `/usage?${new URLSearchParams({ ...(metric ? { metric: metric.key } : { provider }), scope, range: String(range) })}`;
 
   const picker = (
     <Card className="mb-4 p-3">
       <form className="grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto]">
-        <Select name="metric" defaultValue={metric.key} aria-label="Metric">
+        <Select name="provider" defaultValue={provider} aria-label="Provider">
           {providers.map((p) => (
-            <optgroup key={p} label={PROVIDER_NAMES[p] ?? p}>
-              {(getAdapter(p)?.metrics ?? []).map((m) => (
-                <option key={m.key} value={m.key}>
-                  {m.name}
-                  {m.supported ? "" : " (unsupported)"}
-                </option>
-              ))}
-            </optgroup>
+            <option key={p} value={p}>
+              {PROVIDER_NAMES[p] ?? p}
+            </option>
           ))}
         </Select>
         <Select name="scope" defaultValue={scope} aria-label="Scope">
-          {["Resources", "Organizations"].map((g) => {
+          {["Organizations", "Resources"].map((g) => {
             const opts = scopes.filter((s) => s.group === g);
             return opts.length ? (
               <optgroup key={g} label={g}>
@@ -132,11 +143,39 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
   const header = (
     <PageHeader
       title="Usage explorer"
-      description="Stored history for each metric, compared against the applicable limit. Projections are estimates, not guarantees."
+      description="Every metric a provider reports, compared against its limit. Projections are estimates, not guarantees."
       actions={<LinkButton href="/usage/quotas">Manage limits</LinkButton>}
     />
   );
 
+  if (!metric) {
+    const sel = scope.startsWith("r:") ? inv.resourceById.get(scope.slice(2)) : undefined;
+    const conn = inv.connectionById.get(sel?.connection_id ?? inv.accountById.get(scope.slice(2))?.connection_id ?? "");
+    return (
+      <>
+        {header}
+        <Flash ok={sp.ok} error={sp.error} />
+        {picker}
+        {scope ? (
+          <ProviderOverview
+            metrics={providerMetrics}
+            providerName={PROVIDER_NAMES[provider] ?? provider}
+            isDemo={conn?.provider === "demo"}
+            inv={inv}
+            quotas={quotas}
+            workspaceId={wsScope}
+            staleAfterHours={workspace.stale_after_hours}
+            scope={scope}
+            range={range}
+            now={new Date()}
+            detailHref={(key) => `/usage?${new URLSearchParams({ metric: key, scope, range: String(range) })}`}
+          />
+        ) : (
+          <Notice tone="neutral">No monitored scope for this provider.</Notice>
+        )}
+      </>
+    );
+  }
   if (!metric.supported) {
     return (
       <>
@@ -265,6 +304,11 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
       <Flash ok={sp.ok} error={sp.error} />
       {picker}
 
+      <div className="mb-3">
+        <Link href={`/usage?${new URLSearchParams({ provider: metric.provider, scope, range: String(range) })}`} className="text-xs text-accent hover:underline">
+          ← All {PROVIDER_NAMES[metric.provider]} metrics
+        </Link>
+      </div>
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium">{metric.name}</span>
         <span className="text-muted">·</span>

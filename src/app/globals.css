@@ -33,8 +33,42 @@
   color-scheme: light;
 }
 
+/* Dark palette: applies when the user picks dark, or when they have not picked and the OS prefers dark.
+   The two blocks must stay identical. */
+:root[data-theme="dark"] {
+  --bg: #0c0f15;
+  --surface: #141922;
+  --surface-2: #1b212c;
+  --border: #262e3b;
+  --border-strong: #354052;
+  --text: #e8ecf3;
+  --muted: #a0aabb;
+  --faint: #707b8e;
+  --accent: #6d8dff;
+  --accent-hover: #87a1ff;
+  --accent-fg: #0c0f15;
+  --accent-soft: #1d2747;
+  --ok: #4cc47a;
+  --ok-soft: #13291d;
+  --warn: #f0a640;
+  --warn-soft: #2e2212;
+  --crit: #ff6b70;
+  --crit-soft: #331618;
+  --info: #6d8dff;
+  --info-soft: #1d2747;
+  --demo: #b28cff;
+  --demo-soft: #261c3d;
+  --chart-1: #5b7cf0;
+  --chart-2: #22a896;
+  --chart-3: #c27e22;
+  --chart-4: #a774d6;
+  --chart-5: #e0697c;
+  --chart-grid: #232a36;
+  color-scheme: dark;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0c0f15;
     --surface: #141922;
     --surface-2: #1b212c;
@@ -113,4 +147,23 @@ body {
 
 .num {
   font-variant-numeric: tabular-nums;
+}
+
+/* Theme toggle shows the moon in light mode and the sun in dark mode. */
+.theme-toggle-sun {
+  display: none;
+}
+:root[data-theme="dark"] .theme-toggle-sun {
+  display: block;
+}
+:root[data-theme="dark"] .theme-toggle-moon {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-toggle-sun {
+    display: block;
+  }
+  :root:not([data-theme="light"]) .theme-toggle-moon {
+    display: none;
+  }
 }

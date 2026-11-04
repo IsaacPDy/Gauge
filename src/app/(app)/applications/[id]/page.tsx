@@ -5,16 +5,38 @@ import { UsageTrendChart } from "@/components/charts";
 import { SubmitButton } from "@/components/form-controls";
 import { ConnectionStatusBadge, SeverityBadge, SourceBadge, UsageBar } from "@/components/status";
 import { TimeAgo } from "@/components/time";
-import { Badge, Button, Card, CardBody, CardHeader, Checkbox, EmptyState, Flash, Input, Label, Notice, PageHeader, Select, Table, Td, Th } from "@/components/ui";
-import { isSyncing, loadInventory, loadQuotaViews, loadSamples, seriesFor } from "@/lib/data/views";
+import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Flash, Input, Label, Notice, PageHeader, Select, Table, Td, Th } from "@/components/ui";
+import { suggestedResourceLimits, type SuggestedLimit } from "@/lib/data/suggestions";
+import { isSyncing, loadInventory, loadQuotaViews, loadResourceUsage, loadSamples, seriesFor } from "@/lib/data/views";
 import { DAY_MS, startOfUtcDay } from "@/lib/engine/time";
 import { getAdapter, getMetric, PROVIDER_NAMES } from "@/lib/providers/registry";
 import { listAlerts } from "@/db/repos/alerts";
 import { getSession } from "@/lib/session";
-import { formatValue } from "@/lib/units";
+import { formatPercent, formatValue } from "@/lib/units";
+import { applyPlanAllowance } from "../../usage/actions";
 import { addResources, deleteApplication, removeResource, updateApplication } from "../actions";
+import { ProjectPicker } from "./project-picker";
 
 export const metadata = { title: "Application" };
+
+/** Usage at or above this share of an unconfirmed plan allowance is called out at the top of the page. */
+const SUGGESTED_NOTICE_PERCENT = 80;
+
+function ConfirmAllowance({ s, back }: { s: SuggestedLimit; back: string }) {
+  return (
+    <form action={applyPlanAllowance} className="shrink-0">
+      <input type="hidden" name="provider" value={s.provider} />
+      <input type="hidden" name="plan" value={s.plan} />
+      <input type="hidden" name="metricKey" value={s.metricKey} />
+      <input type="hidden" name="scopeType" value="resource" />
+      <input type="hidden" name="scopeId" value={s.resourceId} />
+      <input type="hidden" name="back" value={back} />
+      <SubmitButton size="sm" variant="secondary" pendingText="Confirming…">
+        Confirm limit
+      </SubmitButton>
+    </form>
+  );
+}
 
 export default async function ApplicationPage({ params, searchParams }: PageProps<"/applications/[id]">) {
   const { id } = await params;
@@ -54,6 +76,19 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const daily = metric ? seriesFor(metric, rows, chartScope, from, now).filter((d) => metric.aggregation !== "incremental" || d.day !== today) : [];
   const shownQuotas = metricFilter ? resourceQuotas.filter((q) => q.metricKey === metricFilter) : resourceQuotas;
 
+  // Documented plan allowances nobody has confirmed yet, measured against current usage so a resource
+  // nearing its plan limit shows up before a limit is set. They raise no alerts until confirmed.
+  const usage = await loadResourceUsage(scope, inv, monitored.map((r) => r.id), now);
+  const suggestions = suggestedResourceLimits({
+    resources: monitored,
+    accounts: inv.accounts,
+    quotas: quotas.map((q) => ({ metricKey: q.metricKey, resourceId: q.resourceId, limit: q.limit })),
+    usage,
+  });
+  const shownSuggestions = metricFilter ? suggestions.filter((s) => s.metricKey === metricFilter) : suggestions;
+  const nearSuggested = suggestions.filter((s) => s.percent !== null && s.percent >= SUGGESTED_NOTICE_PERCENT);
+  const back = `/applications/${app.id}`;
+
   return (
     <>
       <PageHeader
@@ -70,6 +105,23 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       />
       <Flash ok={sp.ok} error={sp.error} />
 
+      {nearSuggested.length ? (
+        <div className="mb-6 space-y-2">
+          {nearSuggested.map((s) => (
+            <Notice key={`${s.metricKey}-${s.resourceId}`} tone={s.percent! >= 100 ? "crit" : "warn"} title={`${s.resourceName} is near its ${PROVIDER_NAMES[s.provider]} plan limit`}>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p>
+                  {formatPercent(s.percent)} of the {s.plan} plan&apos;s {formatValue(s.limit, s.unit)} {s.metricName.toLowerCase()} allowance used (
+                  {formatValue(s.current, s.unit)}). This limit is from {PROVIDER_NAMES[s.provider]}&apos;s published pricing and isn&apos;t confirmed, so
+                  no alerts fire for it yet.
+                </p>
+                <ConfirmAllowance s={s} back={back} />
+              </div>
+            </Notice>
+          ))}
+        </div>
+      ) : null}
+
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
         <Card className="p-4">
           <p className="text-xs font-medium text-muted">Resources</p>
@@ -79,7 +131,13 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
         <Card className="p-4">
           <p className="text-xs font-medium text-muted">Active warnings</p>
           <p className="num mt-1 text-2xl font-semibold">{appAlerts.length}</p>
-          <p className="text-xs text-muted">{appAlerts[0] ? appAlerts[0].title : "None"}</p>
+          <p className="text-xs text-muted">
+            {appAlerts[0]
+              ? appAlerts[0].title
+              : nearSuggested.length
+                ? `None, but ${nearSuggested.length} near an unconfirmed plan limit`
+                : "None"}
+          </p>
         </Card>
         <Card className="p-4">
           <p className="text-xs font-medium text-muted">Monitoring status</p>
@@ -137,8 +195,38 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="Resource quotas" description="Limits that apply to individual resources of this application." />
+          {shownSuggestions.length ? (
+            <ul className="divide-y divide-border border-b border-border">
+              {shownSuggestions.map((s) => (
+                <li key={`${s.metricKey}-${s.resourceId}`} className="px-4 py-3">
+                  <div className="flex items-center justify-between gap-2 text-sm">
+                    <Link href={`/usage?${new URLSearchParams({ metric: s.metricKey, scope: `r:${s.resourceId}` })}`} className="font-medium hover:underline">
+                      {s.metricName} · {s.resourceName}
+                    </Link>
+                    <Badge tone="info" title={`${s.note} Not confirmed: no alerts fire until you confirm it.`}>
+                      Suggested · {s.plan} plan
+                    </Badge>
+                  </div>
+                  <div className="mt-1.5">
+                    <UsageBar percent={s.percent} label={`${s.metricName} used of the suggested limit`} />
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <p className="num text-xs text-muted">
+                      {s.current === null ? "No data yet" : formatValue(s.current, s.unit)} of {formatValue(s.limit, s.unit)} ·{" "}
+                      <a href={s.sourceUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">
+                        source
+                      </a>
+                    </p>
+                    <ConfirmAllowance s={s} back={back} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {shownQuotas.length === 0 ? (
-            <EmptyState title="No resource-level limits">Set limits from the usage explorer or confirm plan allowances.</EmptyState>
+            shownSuggestions.length ? null : (
+              <EmptyState title="No resource-level limits">Set limits from the usage explorer or confirm plan allowances.</EmptyState>
+            )
           ) : (
             <ul className="divide-y divide-border">
               {shownQuotas.map((q) => (
@@ -238,29 +326,22 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Add resources" description="A resource belongs to one application; adding moves it here." />
+          <CardHeader title="Add projects" description="A project belongs to one application; adding moves it here." />
           {candidates.length === 0 ? (
-            <EmptyState title="No other resources">Connect a provider to discover more.</EmptyState>
+            <EmptyState title="No other projects">Connect a provider to discover more.</EmptyState>
           ) : (
             <form action={addResources}>
               <input type="hidden" name="applicationId" value={app.id} />
-              <ul className="max-h-72 divide-y divide-border overflow-y-auto">
-                {candidates.map((r) => {
-                  const other = inv.appByResource.get(r.id);
-                  return (
-                    <li key={r.id} className="flex items-center gap-3 px-4 py-2">
-                      <Checkbox id={`add-${r.id}`} name="resourceId" value={r.id} />
-                      <label htmlFor={`add-${r.id}`} className="min-w-0 flex-1 text-sm">
-                        {r.name}{" "}
-                        <span className="text-xs text-muted">
-                          · {PROVIDER_NAMES[r.provider]} · {inv.accountById.get(r.account_id ?? "")?.name}
-                          {other ? ` · currently in ${other.name}` : ""}
-                        </span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
+              <ProjectPicker providers={[...new Set(candidates.map((r) => r.provider))].map((provider) => ({
+                id: provider,
+                name: PROVIDER_NAMES[provider] ?? provider,
+                projects: candidates.filter((r) => r.provider === provider).map((r) => ({
+                  id: r.id,
+                  name: r.name,
+                  account: inv.accountById.get(r.account_id ?? "")?.name ?? null,
+                  otherApp: inv.appByResource.get(r.id)?.name ?? null,
+                })),
+              }))} />
               <div className="border-t border-border px-4 py-3">
                 <SubmitButton size="sm" pendingText="Adding…">
                   Add selected

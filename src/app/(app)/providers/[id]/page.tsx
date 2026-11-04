@@ -7,7 +7,7 @@ import { formatDate, TimeAgo } from "@/components/time";
 import { Badge, Card, CardBody, CardHeader, Checkbox, EmptyState, Flash, inputClass, KeyValue, LinkButton, Notice, PageHeader, Table, Td, Th } from "@/components/ui";
 import { isSyncing, loadInventory } from "@/lib/data/views";
 import { connectionHealth } from "@/lib/engine/health";
-import { getAdapter, getMetric, PROVIDER_NAMES } from "@/lib/providers/registry";
+import { catalogEntry, demoEnabled, getAdapter, getMetric, PROVIDER_NAMES } from "@/lib/providers/registry";
 import { listSyncRuns } from "@/db/repos/inventory";
 import { oauthConfigured } from "@/lib/providers/supabase/oauth";
 import { CAPABILITY_LABELS, type Capabilities } from "@/lib/providers/types";
@@ -15,6 +15,8 @@ import { getSession } from "@/lib/session";
 import type { ConnectionStatus } from "@/lib/types";
 import { disconnect, removeConnection, renameConnection, replaceToken, saveMonitoring, setDemoSimulation, syncNow, updateAccountCycle } from "../actions";
 import { TokenForm } from "../token-form";
+import { ProviderPlanDetails } from "../plan-details";
+import { ProviderOverview } from "../provider-overview";
 
 export const metadata = { title: "Connection" };
 
@@ -40,7 +42,12 @@ export default async function ConnectionPage({ params, searchParams }: PageProps
   const { scope, workspace } = await getSession();
   const inv = await loadInventory(scope);
   const conn = inv.connectionById.get(id);
-  if (!conn) notFound();
+  if (!conn) {
+    // Provider ids (e.g. /providers/vercel) open the provider page; connection ids are UUIDs.
+    const provider = catalogEntry(id);
+    if (!provider || (provider.id === "demo" && !demoEnabled() && !inv.connections.some((c) => c.provider === "demo"))) notFound();
+    return <><Flash ok={sp.ok} error={sp.error} /><ProviderOverview provider={provider} inv={inv} /></>;
+  }
 
   const adapter = getAdapter(conn.provider);
   const accounts = inv.accounts.filter((a) => a.connection_id === conn.id);
@@ -177,6 +184,9 @@ export default async function ConnectionPage({ params, searchParams }: PageProps
         <Card>
           <CardHeader title="Credentials" description="Stored encrypted; never shown after saving." />
           <CardBody className="space-y-4">
+            {conn.provider !== "demo" ? (
+              <LinkButton href={`/providers/connect/${conn.provider}`} size="sm">Add another account / access key</LinkButton>
+            ) : null}
             {conn.provider === "supabase" ? (
               <>
                 {oauthConfigured() ? (
@@ -253,6 +263,19 @@ export default async function ConnectionPage({ params, searchParams }: PageProps
         </Card>
       </div>
 
+      {conn.provider !== "demo" ? (
+        <Card className="mt-6">
+          <CardHeader
+            title={`${PROVIDER_NAMES[conn.provider]} plans`}
+            description="Plans, tiers & limits"
+            actions={<LinkButton href="/providers?tab=compare" variant="secondary" size="sm">Compare providers</LinkButton>}
+          />
+          <CardBody>
+            <ProviderPlanDetails provider={conn.provider} expanded />
+          </CardBody>
+        </Card>
+      ) : null}
+
       <Card className="mt-6">
         <CardHeader title="Accounts" description="Billing scope. Quotas such as MAU and storage usually apply to the whole organization." />
         {accounts.length === 0 ? (
@@ -306,7 +329,7 @@ export default async function ConnectionPage({ params, searchParams }: PageProps
       {!setup ? (
         <Card className="mt-6">
           <CardHeader
-            title="Resources"
+            title="Projects"
             description={`${monitoredCount} of ${resources.length} monitored`}
             actions={<LinkButton href="/providers/resources" size="sm">Assign to applications</LinkButton>}
           />
@@ -315,56 +338,57 @@ export default async function ConnectionPage({ params, searchParams }: PageProps
           ) : (
             <form action={saveMonitoring}>
               <input type="hidden" name="connectionId" value={conn.id} />
-              <Table>
-                <thead>
-                  <tr>
-                    <Th className="w-10">
-                      <span className="sr-only">Monitor</span>
-                    </Th>
-                    <Th>Name</Th>
-                    <Th>Organization</Th>
-                    <Th>Status</Th>
-                    <Th>Application</Th>
-                    <Th>Last collected</Th>
-                    <Th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {resources.map((r) => (
-                    <tr key={r.id}>
-                      <Td>
-                        <input type="hidden" name="ids" value={r.id} />
-                        <Checkbox name="monitor" value={r.id} defaultChecked={r.is_monitored} aria-label={`Monitor ${r.name}`} />
-                      </Td>
-                      <Td>
-                        <span className="font-medium">{r.name}</span>
-                        <span className="block font-mono text-[11px] text-faint">{r.external_id}</span>
-                      </Td>
-                      <Td className="text-muted">{inv.accountById.get(r.account_id ?? "")?.name ?? "—"}</Td>
-                      <Td>
-                        {r.status === "active" ? (
-                          <span className="text-xs text-muted">{r.provider_status ?? "active"}</span>
-                        ) : (
-                          <Badge tone="warn" title="Not returned by the provider on the last discovery">
-                            {r.status}
-                          </Badge>
-                        )}
-                      </Td>
-                      <Td>{inv.appByResource.get(r.id)?.name ?? <span className="text-faint">Unassigned</span>}</Td>
-                      <Td className="text-xs text-muted">
-                        <TimeAgo iso={r.last_collected_at} />
-                      </Td>
-                      <Td className="text-right">
+              <ul className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+                {resources.map((r) => {
+                  const app = inv.appByResource.get(r.id);
+                  return (
+                    <li key={r.id} className="flex flex-col rounded-lg border border-border bg-surface-2 p-3 has-[:checked]:border-accent">
+                      <input type="hidden" name="ids" value={r.id} />
+                      <div className="flex items-start gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-medium" title={r.name}>{r.name}</p>
+                          <p className="truncate font-mono text-[11px] text-faint" title={r.external_id}>{r.external_id}</p>
+                        </div>
                         {r.dashboard_url ? (
-                          <a href={r.dashboard_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-accent hover:underline" aria-label={`Open ${r.name} in provider dashboard`}>
-                            <ExternalLink className="size-3.5" aria-hidden />
+                          <a href={r.dashboard_url} target="_blank" rel="noreferrer" className="shrink-0 text-accent hover:underline" aria-label={`Open ${r.name} in provider dashboard`}>
+                            <ExternalLink className="size-4" aria-hidden />
                           </a>
                         ) : null}
-                      </Td>
-                    </tr>
-                  ))}
-                </tbody>
-              </Table>
+                      </div>
+                      <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                        <div>
+                          <dt className="text-faint">Organization</dt>
+                          <dd className="truncate text-muted">{inv.accountById.get(r.account_id ?? "")?.name ?? "—"}</dd>
+                        </div>
+                        <div>
+                          <dt className="text-faint">Status</dt>
+                          <dd>
+                            {r.status === "active" ? (
+                              <span className="text-muted">{r.provider_status ?? "active"}</span>
+                            ) : (
+                              <Badge tone="warn" title="Not returned by the provider on the last discovery">{r.status}</Badge>
+                            )}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-faint">Application</dt>
+                          <dd className="truncate">
+                            {app ? <Link href={`/applications/${app.id}`} className="text-accent hover:underline">{app.name}</Link> : <span className="text-faint">Unassigned</span>}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-faint">Last collected</dt>
+                          <dd className="text-muted"><TimeAgo iso={r.last_collected_at} /></dd>
+                        </div>
+                      </dl>
+                      <label className="mt-3 flex cursor-pointer items-center gap-2 border-t border-border pt-2.5 text-sm">
+                        <Checkbox name="monitor" value={r.id} defaultChecked={r.is_monitored} />
+                        Monitor usage
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
               <div className="flex justify-end px-4 py-3">
                 <SubmitButton variant="secondary" pendingText="Saving…">
                   Save monitoring selection

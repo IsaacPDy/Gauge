@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
+import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -6,16 +8,28 @@ export const metadata: Metadata = {
   description: "Monitor cloud usage, quotas and projected overages across providers.",
 };
 
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f7f9" },
-    { media: "(prefers-color-scheme: dark)", color: "#0c0f15" },
-  ],
-};
+const THEME_COLOR = { light: "#f6f7f9", dark: "#0c0f15" } as const;
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+async function savedTheme() {
+  return parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+}
+
+export async function generateViewport(): Promise<Viewport> {
+  const theme = await savedTheme();
+  if (theme) return { themeColor: THEME_COLOR[theme] };
+  return {
+    themeColor: [
+      { media: "(prefers-color-scheme: light)", color: THEME_COLOR.light },
+      { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark },
+    ],
+  };
+}
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // With no saved choice the attribute is left off and the OS preference decides (see globals.css).
+  const theme = await savedTheme();
   return (
-    <html lang="en">
+    <html lang="en" data-theme={theme ?? undefined}>
       <body className="min-h-dvh font-sans text-sm antialiased">{children}</body>
     </html>
   );

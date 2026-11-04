@@ -53,12 +53,13 @@ interface NumberInputProps {
   value: number | null;
   placeholder?: string;
   optional?: boolean;
+  slider?: NumberField["slider"];
   normalize: (n: number) => number;
   onChange: (v: number | null) => void;
 }
 
 /** Keeps the raw text while focused, so partial input like "1." isn't clobbered by clamping. */
-function NumberInput({ id, label, unit, hint, step, min, max, value, placeholder, optional, normalize, onChange }: NumberInputProps) {
+function NumberInput({ id, label, unit, hint, step, min, max, value, placeholder, optional, slider, normalize, onChange }: NumberInputProps) {
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
   const shown = focused ? text : value === null ? "" : String(value);
@@ -75,33 +76,66 @@ function NumberInput({ id, label, unit, hint, step, min, max, value, placeholder
         </>
       }
     >
-      <Input
-        id={id}
-        aria-describedby={hint ? `${id}-hint` : undefined}
-        type="number"
-        inputMode="decimal"
-        step={step}
-        min={min}
-        max={max}
-        placeholder={placeholder}
-        value={shown}
-        onFocus={() => {
-          setText(value === null ? "" : String(value));
-          setFocused(true);
-        }}
-        onBlur={() => setFocused(false)}
-        onChange={(e) => {
-          const raw = e.target.value;
-          setText(raw);
-          if (raw.trim() === "") {
-            if (optional) onChange(null);
-            return;
-          }
-          const n = Number(raw);
-          if (Number.isFinite(n)) onChange(normalize(n));
-        }}
-      />
+      <div className="flex flex-col gap-2">
+        <Input
+          id={id}
+          aria-describedby={hint ? `${id}-hint` : undefined}
+          type="number"
+          inputMode="decimal"
+          step={step}
+          min={min}
+          max={max}
+          placeholder={placeholder}
+          value={shown}
+          onFocus={() => {
+            setText(value === null ? "" : String(value));
+            setFocused(true);
+          }}
+          onBlur={() => setFocused(false)}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setText(raw);
+            if (raw.trim() === "") {
+              if (optional) onChange(null);
+              return;
+            }
+            const n = Number(raw);
+            if (Number.isFinite(n)) onChange(normalize(n));
+          }}
+        />
+        {slider ? <RangeSlider label={label} slider={slider} value={value} onChange={(n) => onChange(normalize(n))} /> : null}
+      </div>
     </Field>
+  );
+}
+
+/** Slider over a practical range; log-scaled ranges map position to value exponentially. */
+function RangeSlider({ label, slider, value, onChange }: { label: string; slider: NonNullable<NumberField["slider"]>; value: number | null; onChange: (n: number) => void }) {
+  const { min, max, step, log } = slider;
+  const toPos = (v: number) => {
+    const c = Math.min(max, Math.max(min, v));
+    return log ? (Math.log(c) - Math.log(min)) / (Math.log(max) - Math.log(min)) : (c - min) / (max - min);
+  };
+  const fromPos = (p: number) => {
+    const raw = log ? Math.exp(Math.log(min) + p * (Math.log(max) - Math.log(min))) : min + p * (max - min);
+    if (log) {
+      // Round to 2 significant figures so log sliders land on tidy numbers.
+      const mag = 10 ** (Math.floor(Math.log10(raw)) - 1);
+      return Math.min(max, Math.max(min, Math.round(raw / mag) * mag));
+    }
+    return Math.min(max, Math.max(min, Math.round(raw / step) * step));
+  };
+  return (
+    <input
+      type="range"
+      aria-label={`${label} slider`}
+      className="h-4 w-full cursor-pointer accent-accent"
+      min={0}
+      max={1000}
+      step={1}
+      value={Math.round(toPos(value ?? min) * 1000)}
+      onChange={(e) => onChange(Number(fromPos(Number(e.target.value) / 1000).toFixed(6)))}
+    />
   );
 }
 
@@ -117,6 +151,7 @@ function FieldInput({ field, inputs, onChange }: { field: NumberField; inputs: S
       max={field.max}
       value={inputs[field.name]}
       optional={field.optional}
+      slider={field.slider}
       normalize={(n) => clampField(field, n)}
       onChange={(v) => onChange({ ...inputs, [field.name]: v } as SimInputs)}
     />
@@ -162,6 +197,14 @@ function EnumInput({
 /** Stack choices that apply to every plan on the comparison page. */
 const ROUTING_FIELDS = new Set<string>(["compute", "cache", "host", "fileStore"]);
 
+/** The stack, grouped by what each service does. */
+const STACK_CATEGORIES: { label: string; fields: string[] }[] = [
+  { label: "Database & backend", fields: ["supabase", "compute", "firebase", "db"] },
+  { label: "Hosting", fields: ["vercel", "seats", "cloudflare", "host"] },
+  { label: "Cache", fields: ["cache"] },
+  { label: "File storage", fields: ["fileStore"] },
+];
+
 export function SimulatorForm({
   inputs,
   edited,
@@ -176,6 +219,7 @@ export function SimulatorForm({
   /** "routing": only choices that apply to every plan, for the plan comparison. */
   stackFields?: "all" | "routing";
 }) {
+  const [stackTab, setStackTab] = useState("supabase");
   const seats = NUMBER_FIELDS.find((f) => f.name === "seats")!;
   const routing = stackFields === "routing";
   // Only the sizes the current plan can use: Free runs on its single size, everything else on the paid ones.
@@ -191,6 +235,12 @@ export function SimulatorForm({
   const pinnedCompute = filesOnly || freeCompute ? planSizes[0].key : undefined;
   const computeHint = filesOnly ? "Supabase only stores files" : freeCompute ? "Free uses Nano" : undefined;
   const stack = ENUM_FIELDS.filter((f) => (routing ? ROUTING_FIELDS.has(f.name) : f.name !== "db" || bothBackends));
+  const tabs = STACK_CATEGORIES.map((c) => ({
+    ...c,
+    key: c.fields[0],
+    fields: c.fields.filter((n) => (n === "seats" ? routing || inputs.vercel === "pro" : stack.some((f) => f.name === n))),
+  })).filter((c) => c.fields.length > 0);
+  const activeTab = tabs.find((t) => t.key === stackTab) ?? tabs[0];
   return (
     <div className="flex flex-col gap-4">
       <Card>
@@ -222,19 +272,42 @@ export function SimulatorForm({
           title={routing ? "Routing" : "Stack"}
           description={routing ? "Every plan is compared, so there's no plan to pick. These choices apply to all of them." : "Turn on the services you use."}
         />
-        <CardBody className={FIELD_GRID}>
-          {stack.map((f) => (
-            <EnumInput
-              key={f.name}
-              field={f}
-              inputs={inputs}
-              onChange={onChange}
-              disabled={f.name === "compute" && pinnedCompute !== undefined}
-              hint={f.name === "compute" ? computeHint : undefined}
-              value={f.name === "compute" ? pinnedCompute : undefined}
-            />
+        <div role="tablist" aria-label="Stack category" className="flex gap-1 overflow-x-auto border-b border-border px-2">
+          {tabs.map((t) => (
+            <button
+              key={t.label}
+              type="button"
+              role="tab"
+              id={`stack-tab-${t.key}`}
+              aria-selected={t.key === activeTab.key}
+              aria-controls="stack-panel"
+              onClick={() => setStackTab(t.key)}
+              className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+                t.key === activeTab.key ? "border-accent text-text" : "border-transparent text-muted hover:text-text"
+              }`}
+            >
+              {t.label}
+            </button>
           ))}
-          {routing || inputs.vercel === "pro" ? <FieldInput field={seats} inputs={inputs} onChange={onChange} /> : null}
+        </div>
+        <CardBody className={FIELD_GRID}>
+          <div id="stack-panel" role="tabpanel" aria-labelledby={`stack-tab-${activeTab.key}`} className="contents">
+            {activeTab.fields.map((name) => {
+              if (name === "seats") return <FieldInput key={name} field={seats} inputs={inputs} onChange={onChange} />;
+              const f = stack.find((e) => e.name === name);
+              return f ? (
+                <EnumInput
+                  key={f.name}
+                  field={f}
+                  inputs={inputs}
+                  onChange={onChange}
+                  disabled={f.name === "compute" && pinnedCompute !== undefined}
+                  hint={f.name === "compute" ? computeHint : undefined}
+                  value={f.name === "compute" ? pinnedCompute : undefined}
+                />
+              ) : null;
+            })}
+          </div>
         </CardBody>
       </Card>
 
