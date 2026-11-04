@@ -1,5 +1,5 @@
 import { GB } from "../../units";
-import type { MetricDefinition } from "../../types";
+import type { MetricDefinition, PricingRule } from "../../types";
 import { dayObservation, emptyResult, recordFailure, recordOk, toNumber } from "../collect";
 import { requestJson } from "../http";
 import {
@@ -123,6 +123,56 @@ const planAllowances: PlanAllowance[] = [
   ),
 ];
 
+const NEON_PRICING_VERSION = "2026-11";
+// Launch and Scale are pay-as-you-go with no monthly base price (neon.com/pricing, checked 2026-11-04).
+const pricingRules: PricingRule[] = ["launch", "scale"].flatMap((plan) => [
+  {
+    id: `neon.${plan}.compute_hours@${NEON_PRICING_VERSION}`,
+    provider: "neon" as const,
+    metricKey: N.computeHours,
+    plan,
+    version: NEON_PRICING_VERSION,
+    currency: "USD",
+    includedQuantity: 0,
+    unitPrice: plan === "launch" ? 0.106 : 0.222,
+    unitSize: 1,
+    billingMode: "per_unit" as const,
+    sourceUrl: PRICING,
+    verifiedAt: "2026-11-04",
+    notes: "Per CU-hour, nothing included.",
+  },
+  {
+    id: `neon.${plan}.storage@${NEON_PRICING_VERSION}`,
+    provider: "neon" as const,
+    metricKey: N.storage,
+    plan,
+    version: NEON_PRICING_VERSION,
+    currency: "USD",
+    includedQuantity: 0,
+    unitPrice: 0.35,
+    unitSize: GB,
+    billingMode: "per_unit" as const,
+    sourceUrl: PRICING,
+    verifiedAt: "2026-11-04",
+    notes: "$0.35 per GB-month. Neon bills the monthly average; this uses the month-end size.",
+  },
+  {
+    id: `neon.${plan}.data_transfer@${NEON_PRICING_VERSION}`,
+    provider: "neon" as const,
+    metricKey: N.dataTransfer,
+    plan,
+    version: NEON_PRICING_VERSION,
+    currency: "USD",
+    includedQuantity: 500 * GB,
+    unitPrice: 0.1,
+    unitSize: GB,
+    billingMode: "per_unit" as const,
+    sourceUrl: PRICING,
+    verifiedAt: "2026-11-04",
+    notes: "500 GB of public transfer included per project, then $0.10 per GB.",
+  },
+]);
+
 const recommendations: Record<string, string> = {
   [N.computeHours]:
     "Check which branches keep computes awake (open connections, cron jobs, polling). Lower the autoscaling maximum or let computes scale to zero sooner.",
@@ -172,7 +222,7 @@ export const neonAdapter: ProviderAdapter = {
     accountControls: { level: "unsupported", note: "Limit Gauge never changes plans or computes." },
   },
   metrics,
-  pricingRules: [],
+  pricingRules,
   planAllowances,
   recommendations,
   tokenConnect: {

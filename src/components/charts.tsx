@@ -263,3 +263,73 @@ export function CostProjectionChart({
     </div>
   );
 }
+
+export interface UsageProjectionPoint {
+  month: string;
+  usage: number;
+  /** Projected overage cost for the month; null when no price is on file. */
+  cost: number | null;
+  /** Past an allowance the provider enforces by suspending or blocking. */
+  stopped?: boolean;
+  /** Past the included amount and billed for the excess. */
+  charged?: boolean;
+}
+
+/** Projected monthly usage if the current rate holds, with the allowance line and cost in the tooltip. */
+export function UsageProjectionChart({
+  points,
+  unit,
+  limit,
+  currency,
+  seriesLabel,
+  height = 260,
+}: {
+  points: UsageProjectionPoint[];
+  unit: string;
+  limit: number | null;
+  currency: string | null;
+  seriesLabel: string;
+  height?: number;
+}) {
+  const fmt = (v: number) => formatValue(v, unit);
+  const max = Math.max(limit ?? 0, ...points.map((p) => p.usage));
+  const ticks = niceTicks(max, unit);
+  return (
+    <div style={{ height }} className="w-full">
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={points} margin={{ top: 16, right: 16, bottom: 0, left: 0 }} barCategoryGap="25%">
+          <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+          <XAxis dataKey="month" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--border)" }} minTickGap={12} />
+          <YAxis tickFormatter={fmt} tick={axisTick} tickLine={false} axisLine={false} width={64} ticks={ticks} domain={[0, ticks[ticks.length - 1]]} />
+          <Tooltip
+            cursor={{ fill: "var(--surface-2)" }}
+            content={({ active, payload, label }) => {
+              if (!active || !payload?.length) return null;
+              const p = payload[0].payload as UsageProjectionPoint;
+              const rows: [string, string, string?][] = [[seriesLabel, fmt(p.usage), "var(--chart-1)"]];
+              if (limit !== null) rows.push(["Included allowance", fmt(limit)]);
+              rows.push(["Estimated cost", p.cost !== null && currency ? formatMoney(p.cost, currency) : "No price on file"]);
+              if (p.stopped) rows.push(["Status", "Would be stopped"]);
+              return <TooltipBox title={String(label)} rows={rows} />;
+            }}
+          />
+          {limit !== null ? (
+            <ReferenceLine
+              y={limit}
+              stroke="var(--crit)"
+              strokeDasharray="4 3"
+              strokeWidth={1.5}
+              label={{ value: `Allowance ${fmt(limit)}`, position: "insideTopRight", fontSize: 11, fill: "var(--crit)" }}
+              ifOverflow="extendDomain"
+            />
+          ) : null}
+          <Bar dataKey="usage" name={seriesLabel} fill="var(--chart-1)" radius={[4, 4, 0, 0]} isAnimationActive={false}>
+            {points.map((p) => (
+              <Cell key={p.month} fill={p.stopped ? "var(--crit)" : p.charged ? "var(--warn)" : "var(--chart-1)"} />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}

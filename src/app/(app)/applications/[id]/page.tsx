@@ -1,19 +1,20 @@
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { UsageTrendChart } from "@/components/charts";
+import { UsageProjectionChart } from "@/components/charts";
 import { SubmitButton } from "@/components/form-controls";
 import { ConnectionStatusBadge, SeverityBadge, SourceBadge, UsageBar } from "@/components/status";
 import { TimeAgo } from "@/components/time";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Flash, Input, Label, Notice, PageHeader, Select, Table, Td, Th } from "@/components/ui";
 import { suggestForApplication } from "@/lib/data/detect";
 import { suggestedResourceLimits, type SuggestedLimit } from "@/lib/data/suggestions";
+import { planOptions, projectApplication } from "@/lib/data/app-projection";
 import { isSyncing, loadInventory, loadQuotaViews, loadResourceUsage, loadSamples, seriesFor } from "@/lib/data/views";
 import { DAY_MS, startOfUtcDay } from "@/lib/engine/time";
 import { getAdapter, getMetric, PROVIDER_NAMES } from "@/lib/providers/registry";
 import { listAlerts } from "@/db/repos/alerts";
 import { getSession } from "@/lib/session";
-import { formatPercent, formatValue } from "@/lib/units";
+import { formatMoney, formatPercent, formatValue } from "@/lib/units";
 import { applyPlanAllowance } from "../../usage/actions";
 import { addResources, deleteApplication, removeResource, updateApplication } from "../actions";
 import { ProjectPicker } from "./project-picker";
@@ -22,6 +23,9 @@ export const metadata = { title: "Application" };
 
 /** Usage at or above this share of an unconfirmed plan allowance is called out at the top of the page. */
 const SUGGESTED_NOTICE_PERCENT = 80;
+
+/** Longest horizon the projection card accepts. */
+const MAX_PROJECTION_MONTHS = 60;
 
 function ConfirmAllowance({ s, back }: { s: SuggestedLimit; back: string }) {
   return (
@@ -65,21 +69,17 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     (a) => a.application_id === app.id || (a.resource_id && ids.has(a.resource_id)) || (a.category === "integration_health" && connections.some((c) => c.id === a.connection_id)),
   );
 
-  // Historical consumption for a selected resource-level metric, summed over this app's monitored resources.
+  // Projected consumption for every resource-level metric of this app's monitored resources.
   const monitored = resources.filter((r) => r.is_monitored && r.status === "active");
   const metricChoices = [...new Set(monitored.map((r) => r.provider))].flatMap(
     (p) => getAdapter(p)?.metrics.filter((m) => m.supported && m.scopeLevel === "resource") ?? [],
   );
-  const metricFilter = typeof sp.metric === "string" ? sp.metric : "";
-  const metric = getMetric(metricFilter) ?? metricChoices[0];
-  const chartScope = metric ? monitored.filter((r) => r.provider === metric.provider).map((r) => r.id) : [];
   const now = new Date();
   const from = new Date(startOfUtcDay(now).getTime() - 29 * DAY_MS);
-  const rows = metric && chartScope.length ? await loadSamples(scope, { metricKeys: [metric.key], resourceIds: chartScope, from }) : [];
-  const today = now.toISOString().slice(0, 10);
-  // Today's total for incremental metrics is still accumulating; leave it out of the history chart.
-  const daily = metric ? seriesFor(metric, rows, chartScope, from, now).filter((d) => metric.aggregation !== "incremental" || d.day !== today) : [];
-  const shownQuotas = metricFilter ? resourceQuotas.filter((q) => q.metricKey === metricFilter) : resourceQuotas;
+  const rows = monitored.length ? await loadSamples(scope, { metricKeys: metricChoices.map((m) => m.key), resourceIds: monitored.map((r) => r.id), from }) : [];
+  const monthsParam = Math.trunc(Number(typeof sp.months === "string" ? sp.months : ""));
+  const horizon = Number.isFinite(monthsParam) && monthsParam >= 1 ? Math.min(monthsParam, MAX_PROJECTION_MONTHS) : 6;
+  const shownQuotas = resourceQuotas;
 
   // Documented plan allowances nobody has confirmed yet, measured against current usage so a resource
   // nearing its plan limit shows up before a limit is set. They raise no alerts until confirmed.
@@ -90,7 +90,21 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     quotas: quotas.map((q) => ({ metricKey: q.metricKey, resourceId: q.resourceId, limit: q.limit })),
     usage,
   });
-  const shownSuggestions = metricFilter ? suggestions.filter((s) => s.metricKey === metricFilter) : suggestions;
+  // What the next months look like if each resource keeps its recent daily rate, on its own plan or a plan to compare.
+  const plans = planOptions(monitored.map((r) => r.provider));
+  const planParam = typeof sp.plan === "string" && plans.includes(sp.plan) ? sp.plan : null;
+  const projectionInput = { inv, resources: monitored, metrics: metricChoices, rows, usage, now, from, horizon };
+  const projections = projectApplication({ ...projectionInput, planOverride: planParam });
+  const planComparison = plans.map((plan) => {
+    const ps = projectApplication({ ...projectionInput, planOverride: plan });
+    const totals: Record<string, number> = {};
+    for (const p of ps) if (p.total !== null && p.currency) totals[p.currency] = (totals[p.currency] ?? 0) + p.total;
+    const stops = ps.filter((p) => p.stopsIn);
+    const priced = ps.filter((p) => p.points.length && p.total === null).map((p) => p.metric.name);
+    return { plan, totals, stops, unpriced: priced, hasData: ps.some((p) => p.points.length) };
+  });
+  const stopping = projections.filter((p) => p.stopsIn || p.stoppedNow);
+  const shownSuggestions = suggestions;
   const nearSuggested = suggestions.filter((s) => s.percent !== null && s.percent >= SUGGESTED_NOTICE_PERCENT);
   const back = `/applications/${app.id}`;
 
@@ -160,39 +174,156 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
 
       <Card className="mb-6">
         <CardHeader
-          title="Historical consumption"
-          description={metric ? `${metric.name}, summed across this application's monitored ${PROVIDER_NAMES[metric.provider]} resources (last 30 days)` : undefined}
+          title="Projected consumption"
+          description={`Next ${horizon} months if the current rate continues, summed across this application's monitored resources`}
           actions={
             metricChoices.length ? (
               <form className="flex items-center gap-2">
-                <label htmlFor="metric" className="sr-only">
-                  Metric
+                <label htmlFor="plan" className="sr-only">
+                  Plan to compare
                 </label>
-                <Select id="metric" name="metric" defaultValue={metric?.key} className="h-8 w-auto text-xs">
-                  {metricChoices.map((m) => (
-                    <option key={m.key} value={m.key}>
-                      {m.name}
+                <Select id="plan" name="plan" defaultValue={planParam ?? ""} className="h-8 w-auto text-xs">
+                  <option value="">Current plan</option>
+                  {plans.map((pl) => (
+                    <option key={pl} value={pl}>
+                      Try {pl[0].toUpperCase() + pl.slice(1)}
                     </option>
                   ))}
                 </Select>
+                <label htmlFor="months" className="sr-only">
+                  Months ahead
+                </label>
+                <Input
+                  id="months"
+                  name="months"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAX_PROJECTION_MONTHS}
+                  step={1}
+                  defaultValue={horizon}
+                  className="h-8 w-16 text-xs"
+                />
+                <span className="text-xs text-muted">months</span>
                 <Button size="sm" type="submit">
-                  Filter
+                  Update
                 </Button>
               </form>
             ) : null
           }
         />
         <CardBody>
-          {!metric || daily.every((d) => d.value === null) ? (
-            <EmptyState title="No usage history yet">Monitor this application's resources to collect history.</EmptyState>
+          {projections.every((p) => p.points.length === 0) ? (
+            <EmptyState title="Not enough usage data to project">
+              Projections need a recent sync of at least one monitored resource. Monitor this application's resources to collect it.
+            </EmptyState>
           ) : (
-            <UsageTrendChart
-              points={daily.map((d) => ({ day: d.day, value: d.value, partial: !d.complete }))}
-              unit={metric.unit}
-              limit={null}
-              seriesLabel={metric.aggregation === "incremental" ? `Daily ${metric.name.toLowerCase()}` : metric.name}
-              height={220}
-            />
+            <>
+              {stopping.length ? (
+                <Notice tone="crit">
+                  <strong>At this rate the project would stop.</strong>{" "}
+                  {stopping
+                    .map((p) => (p.stoppedNow ? `${p.metric.name} is already at its limit` : `${p.metric.name} passes its limit in ${p.stopsIn}`))
+                    .join("; ")}
+                  . {stopping[0].restrictionNote ?? ""} Try a paid plan below to see whether it can handle this usage and what it would cost.
+                </Notice>
+              ) : null}
+              <div className="mb-4 mt-3 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-muted">
+                      <th className="py-1 pr-4 font-medium">Plan</th>
+                      <th className="py-1 pr-4 font-medium">Can it handle this usage?</th>
+                      <th className="py-1 font-medium">Estimated cost over {horizon} months</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {planComparison
+                      .filter((c) => c.hasData)
+                      .map((c) => (
+                        <tr key={c.plan} className="border-t border-border">
+                          <td className="py-1.5 pr-4 font-medium capitalize">
+                            <Link href={`?${new URLSearchParams({ plan: c.plan, months: String(horizon) })}`} className="hover:underline">
+                              {c.plan}
+                            </Link>
+                            {planParam === c.plan ? <span className="ml-2 text-xs font-normal text-muted">shown below</span> : null}
+                          </td>
+                          <td className="py-1.5 pr-4">
+                            {c.stops.length ? (
+                              <span className="text-[var(--crit)]">
+                                No: {c.stops.map((p) => `${p.metric.name} stops in ${p.stopsIn}`).join(", ")}
+                              </span>
+                            ) : (
+                              <span className="text-[var(--ok)]">Yes</span>
+                            )}
+                          </td>
+                          <td className="num py-1.5">
+                            {Object.keys(c.totals).length
+                              ? Object.entries(c.totals)
+                                  .map(([cur, amt]) => formatMoney(amt, cur))
+                                  .join(" + ")
+                              : c.stops.length
+                                ? "$0, but it stops"
+                                : "$0"}
+                            {c.unpriced.length ? <span className="ml-2 text-xs text-muted">excludes {c.unpriced.join(", ")} (no price on file)</span> : null}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+              {projections.some((p) => p.total !== null) ? (
+                <p className="num mb-4 text-sm">
+                  {Object.entries(
+                    projections.reduce<Record<string, number>>((acc, p) => {
+                      if (p.total !== null && p.currency) acc[p.currency] = (acc[p.currency] ?? 0) + p.total;
+                      return acc;
+                    }, {}),
+                  ).map(([cur, amt]) => (
+                    <span key={cur} className="mr-4">
+                      <span className="text-2xl font-semibold">{formatMoney(amt, cur)}</span> <span className="text-muted">estimated charges over {horizon} months{planParam ? ` on ${planParam}` : ""}</span>
+                    </span>
+                  ))}
+                </p>
+              ) : null}
+              <div className="grid gap-6 lg:grid-cols-2">
+                {projections.map((p) => (
+                  <div key={p.metric.key}>
+                    <div className="mb-1 flex items-baseline justify-between gap-2">
+                      <h3 className="text-sm font-medium">
+                        {p.metric.name} <span className="font-normal text-muted">· {PROVIDER_NAMES[p.metric.provider]}</span>
+                      </h3>
+                      <span className="num text-xs text-muted">
+                        {p.total !== null && p.currency ? `${formatMoney(p.total, p.currency)} overage` : "No price on file"}
+                      </span>
+                    </div>
+                    {p.points.length === 0 ? (
+                      <p className="py-8 text-center text-xs text-muted">Not enough recent data to project this metric.</p>
+                    ) : (
+                      <UsageProjectionChart
+                        points={p.points}
+                        unit={p.metric.unit}
+                        limit={p.limit}
+                        currency={p.currency}
+                        seriesLabel={p.metric.aggregation === "gauge" ? `${p.metric.name} at month end` : p.metric.name}
+                        height={200}
+                      />
+                    )}
+                    {p.skipped ? (
+                      <p className="mt-1 text-xs text-muted">
+                        {p.skipped} resource{p.skipped === 1 ? "" : "s"} left out: too little recent data.
+                      </p>
+                    ) : null}
+                    {p.cycleBased ? (
+                      <p className="mt-1 text-xs text-muted">
+                        {p.cycleBased} resource{p.cycleBased === 1 ? "" : "s"} with under 3 days of history uses this cycle's average so far.
+                      </p>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+              <p className="mt-4 text-xs text-muted">Estimates only. They assume usage stays at the current daily rate and ignore plan changes.</p>
+            </>
           )}
         </CardBody>
       </Card>
