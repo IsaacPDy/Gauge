@@ -6,6 +6,7 @@ import { SubmitButton } from "@/components/form-controls";
 import { ConnectionStatusBadge, SeverityBadge, SourceBadge, UsageBar } from "@/components/status";
 import { TimeAgo } from "@/components/time";
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Flash, Input, Label, Notice, PageHeader, Select, Table, Td, Th } from "@/components/ui";
+import { suggestForApplication } from "@/lib/data/detect";
 import { suggestedResourceLimits, type SuggestedLimit } from "@/lib/data/suggestions";
 import { isSyncing, loadInventory, loadQuotaViews, loadResourceUsage, loadSamples, seriesFor } from "@/lib/data/views";
 import { DAY_MS, startOfUtcDay } from "@/lib/engine/time";
@@ -54,6 +55,10 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const resourceQuotas = quotas.filter((q) => q.evaluation?.isEffective && q.resourceId && ids.has(q.resourceId));
   const sharedQuotas = quotas.filter((q) => q.evaluation?.isEffective && q.accountId && accountIds.has(q.accountId));
   const candidates = inv.resources.filter((r) => !ids.has(r.id) && r.status === "active");
+  const suggested = suggestForApplication(
+    app.name,
+    candidates.filter((r) => !inv.appByResource.has(r.id)).map((r) => ({ id: r.id, name: r.name, provider: r.provider })),
+  );
 
   const alerts = await listAlerts(scope, { statuses: ["open", "acknowledged", "muted"], limit: 200 });
   const appAlerts = (alerts ?? []).filter(
@@ -327,6 +332,23 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="Add projects" description="A project belongs to one application; adding moves it here." />
+          {suggested.length ? (
+            <form action={addResources} className="flex flex-col gap-2 border-b border-border bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <input type="hidden" name="applicationId" value={app.id} />
+              {suggested.map((s) => (
+                <input key={s.id} type="hidden" name="resourceId" value={s.id} />
+              ))}
+              <p className="min-w-0 text-sm">
+                <span className="font-medium">Suggested for this app:</span>{" "}
+                <span className="text-muted">
+                  {suggested.map((s) => `${s.name} (${PROVIDER_NAMES[s.provider] ?? s.provider})`).join(", ")}
+                </span>
+              </p>
+              <SubmitButton size="sm" pendingText="Adding…">
+                Add all
+              </SubmitButton>
+            </form>
+          ) : null}
           {candidates.length === 0 ? (
             <EmptyState title="No other projects">Connect a provider to discover more.</EmptyState>
           ) : (

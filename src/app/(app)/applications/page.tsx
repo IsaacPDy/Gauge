@@ -7,7 +7,9 @@ import { loadInventory, loadQuotaViews } from "@/lib/data/views";
 import { PROVIDER_NAMES } from "@/lib/providers/registry";
 import { listAlerts } from "@/db/repos/alerts";
 import { getSession } from "@/lib/session";
+import { detectGroups } from "@/lib/data/detect";
 import { createApplication } from "./actions";
+import { DetectedApplications } from "./detected-applications";
 
 export const metadata = { title: "Applications" };
 
@@ -17,6 +19,8 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
   const inv = await loadInventory(scope);
   const quotas = await loadQuotaViews(scope, inv);
   const openAlerts = await listAlerts(scope, { statuses: ["open"], limit: 1000 });
+  const unassigned = inv.resources.filter((r) => r.status === "active" && !inv.appByResource.has(r.id));
+  const detected = detectGroups(unassigned.map((r) => ({ id: r.id, name: r.name, provider: r.provider })));
 
   return (
     <>
@@ -25,6 +29,7 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
         description="Your own grouping of provider resources by product. One application can span several providers; provider billing scopes are kept separate."
       />
       <Flash ok={sp.ok} error={sp.error} />
+      <DetectedApplications groups={detected} />
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <div>
           {inv.applications.length === 0 ? (

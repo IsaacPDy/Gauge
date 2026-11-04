@@ -32,6 +32,42 @@ export async function createApplication(form: FormData) {
   redirect(withParams(`/applications/${id}`, { ok: "Application created. Add the resources it uses." }));
 }
 
+const detectedForm = z.object({
+  name: appForm.shape.name,
+  resourceIds: z.array(uuid).min(1, "Select at least one project"),
+});
+
+/** Creates an application from a detected group and attaches the chosen projects in one step. */
+export async function createDetectedApplication(form: FormData) {
+  const { scope, workspace } = await getSession();
+  const parsed = detectedForm.safeParse({ name: form.get("name"), resourceIds: form.getAll("resourceId") });
+  if (!parsed.success) redirect(withParams("/applications", { error: parsed.error.issues[0]?.message }));
+  const { name, resourceIds } = parsed.data;
+  let id: string | null = null;
+  let failure: string | null = null;
+  try {
+    id = await applicationsRepo.createApplication(scope, { name, description: null });
+    try {
+      await applicationsRepo.assignResources(scope, id, resourceIds);
+    } catch (e) {
+      // Do not leave an empty application behind when the projects could not be attached.
+      await applicationsRepo.deleteApplication(scope, id);
+      id = null;
+      throw e;
+    }
+  } catch (e) {
+    if (!isUniqueViolation(e)) console.error("[applications] could not create from detection:", dbErrorMessage(e));
+    failure = isUniqueViolation(e)
+      ? "An application with that name already exists. Open it to add these projects."
+      : friendlyDbError(e);
+  }
+  if (failure || !id) redirect(withParams("/applications", { error: failure ?? "Could not create the application." }));
+  await recalculateWorkspace(workspace.id);
+  revalidatePath("/", "layout");
+  const n = resourceIds.length;
+  redirect(withParams(`/applications/${id}`, { ok: `Application created with ${n} project${n === 1 ? "" : "s"}.` }));
+}
+
 export async function updateApplication(form: FormData) {
   const { scope } = await getSession();
   const id = uuid.parse(form.get("id"));
