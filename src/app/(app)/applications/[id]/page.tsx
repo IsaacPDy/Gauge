@@ -182,7 +182,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                 <label htmlFor="plan" className="sr-only">
                   Plan to compare
                 </label>
-                <Select id="plan" name="plan" defaultValue={planParam ?? ""} className="h-8 w-auto text-xs">
+                <Select size="sm" id="plan" name="plan" defaultValue={planParam ?? ""} className="w-auto">
                   <option value="">Current plan</option>
                   {plans.map((pl) => (
                     <option key={pl} value={pl}>
@@ -202,7 +202,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                   max={MAX_PROJECTION_MONTHS}
                   step={1}
                   defaultValue={horizon}
-                  className="h-8 w-16 text-xs"
+                  size="sm" className="w-16"
                 />
                 <span className="text-xs text-muted">months</span>
                 <Button size="sm" type="submit">

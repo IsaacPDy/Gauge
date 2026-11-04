@@ -167,3 +167,51 @@ body {
     display: none;
   }
 }
+
+/* ---- Touch & small-screen tokens ----------------------------------------------------------
+   --touch is the minimum hit area on phones (44px, per Apple HIG / WCAG 2.5.5).
+   --tabbar-h is the bottom tab bar height. Both are consumed through the utilities below,
+   which live in Tailwind's utilities layer so responsive variants (md:pb-6) still override them. */
+:root {
+  --touch: 2.75rem;
+  --tabbar-h: 3.5rem;
+}
+
+/* Page content clears the fixed tab bar and the home indicator. Apply with `md:pb-6` to reset on desktop. */
+@utility pb-tabbar {
+  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 1.5rem);
+}
+/* Fixed edge-docked chrome keeps clear of the home indicator. */
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility min-h-touch {
+  min-height: var(--touch);
+}
+
+@utility animate-sheet-in {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: sheet-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+@utility animate-scrim-in {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: scrim-in 180ms ease-out;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(12%);
+    opacity: 0;
+  }
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A stray wide element must never make the whole page pan sideways on a phone. */
+body {
+  overflow-x: clip;
+}

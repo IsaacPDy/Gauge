@@ -307,7 +307,7 @@ export default async function HomePage({ searchParams }: PageProps<"/home">) {
                   <label htmlFor="trend" className="sr-only">
                     Metric
                   </label>
-                  <Select id="trend" name="trend" defaultValue={trendMetric?.key} className="h-8 w-auto text-xs">
+                  <Select size="sm" id="trend" name="trend" defaultValue={trendMetric?.key} className="w-auto">
                     {trendChoices.map((m) => (
                       <option key={m.key} value={m.key}>
                         {m.name}

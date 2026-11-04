@@ -2,7 +2,7 @@ import { ExternalLink, Search } from "lucide-react";
 import Link from "next/link";
 import { AutoSubmitSelect, SubmitButton } from "@/components/form-controls";
 import { TimeAgo } from "@/components/time";
-import { Badge, Button, Card, Checkbox, EmptyState, Flash, Input, inputClass, PageHeader, Select, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Card, Checkbox, EmptyState, Flash, fieldClass, Input, PageHeader, Select, Table, Td, Th } from "@/components/ui";
 import { loadInventory } from "@/lib/data/views";
 import { PROVIDER_NAMES } from "@/lib/providers/registry";
 import { getSession } from "@/lib/session";
@@ -159,7 +159,7 @@ export default async function ResourcesPage({ searchParams }: PageProps<"/provid
                           <label htmlFor={`app-${r.id}`} className="sr-only">
                             Application for {r.name}
                           </label>
-                          <AutoSubmitSelect id={`app-${r.id}`} name="applicationId" defaultValue={inv.appByResource.get(r.id)?.id ?? ""} className={`${inputClass} h-8 min-w-36 text-xs`}>
+                          <AutoSubmitSelect id={`app-${r.id}`} name="applicationId" defaultValue={inv.appByResource.get(r.id)?.id ?? ""} className={`${fieldClass("sm")} min-w-36`}>
                             <option value="">Unassigned</option>
                             {inv.applications.map((a) => (
                               <option key={a.id} value={a.id}>

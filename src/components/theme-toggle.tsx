@@ -1,6 +1,7 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
+import { iconButtonClass } from "@/components/ui";
 import { THEME_COOKIE, type Theme } from "@/lib/theme";
 
 function currentTheme(): Theme {
@@ -31,7 +32,7 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      className="theme-toggle inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text"
+      className={`theme-toggle ${iconButtonClass}`}
       aria-label="Toggle light and dark mode"
       title="Toggle light and dark mode"
     >

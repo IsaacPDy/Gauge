@@ -15,7 +15,7 @@ export function MonthSelect({
   label?: string;
 }) {
   return (
-    <Select aria-label={label} value={value} onChange={(e) => onChange(Number(e.target.value))} className="h-7 w-auto text-xs">
+    <Select aria-label={label} value={value} onChange={(e) => onChange(Number(e.target.value))} size="sm" className="w-auto">
       {Array.from({ length: months }, (_, i) => i + 1).map((m) => (
         <option key={m} value={m}>
           Month {m}

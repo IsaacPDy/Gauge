@@ -45,7 +45,12 @@ const VARIANTS: Record<Variant, string> = {
   danger: "bg-surface text-crit border-crit/40 hover:bg-crit-soft",
   ghost: "bg-transparent text-muted border-transparent hover:bg-surface-2 hover:text-text",
 };
-const SIZES = { sm: "h-7 px-2.5 text-xs", md: "h-9 px-3.5 text-sm" };
+// Phones get thumb-sized targets; md+ returns to the compact desktop density.
+const SIZES = { sm: "h-10 px-3 text-xs md:h-7 md:px-2.5", md: "h-11 px-4 text-sm md:h-9 md:px-3.5" };
+
+/** Square icon-only button (header toggles, inbox, sign out). 44px on phones, 32px on desktop. */
+export const iconButtonClass =
+  "inline-flex size-11 items-center justify-center rounded-md text-muted transition-colors hover:bg-surface-2 hover:text-text md:size-8";
 
 export function buttonClass(variant: Variant = "secondary", size: "sm" | "md" = "md") {
   return clsx(
@@ -113,19 +118,29 @@ export function Label({ htmlFor, children, hint }: { htmlFor?: string; children:
   );
 }
 
-export const inputClass =
-  "h-9 w-full rounded-md border border-border-strong bg-surface px-2.5 text-sm text-text placeholder:text-faint focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-60";
+// Phone fields use 16px text: anything smaller makes iOS Safari zoom the page on focus.
+const FIELD_BASE =
+  "w-full rounded-md border border-border-strong bg-surface px-2.5 text-text placeholder:text-faint focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-60";
+const FIELD_SIZES = { md: "h-11 text-base md:h-9 md:text-sm", sm: "h-10 text-base md:h-8 md:text-xs" };
 
-export function Input(props: ComponentProps<"input">) {
-  return <input {...props} className={clsx(inputClass, props.className)} />;
+/** Field classes for raw <select>/<input> elements. Prefer <Input>/<Select>; use `size="sm"` for inline filters. */
+export function fieldClass(size: "sm" | "md" = "md") {
+  return clsx(FIELD_BASE, FIELD_SIZES[size]);
+}
+export const inputClass = fieldClass("md");
+
+type FieldSize = { size?: "sm" | "md" };
+
+export function Input({ size, ...props }: Omit<ComponentProps<"input">, "size"> & FieldSize) {
+  return <input {...props} className={clsx(fieldClass(size), props.className)} />;
 }
 
-export function Select(props: ComponentProps<"select">) {
-  return <select {...props} className={clsx(inputClass, "pr-8", props.className)} />;
+export function Select({ size, ...props }: Omit<ComponentProps<"select">, "size"> & FieldSize) {
+  return <select {...props} className={clsx(fieldClass(size), "pr-8", props.className)} />;
 }
 
 export function Textarea(props: ComponentProps<"textarea">) {
-  return <textarea {...props} className={clsx(inputClass, "h-auto py-2", props.className)} />;
+  return <textarea {...props} className={clsx(FIELD_BASE, "py-2 text-base md:text-sm", props.className)} />;
 }
 
 export function Checkbox(props: ComponentProps<"input">) {

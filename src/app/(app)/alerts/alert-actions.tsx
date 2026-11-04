@@ -1,5 +1,5 @@
 import { SubmitButton } from "@/components/form-controls";
-import { inputClass } from "@/components/ui";
+import { fieldClass } from "@/components/ui";
 import { acknowledgeAlert, muteAlert, unmuteAlert } from "./actions";
 
 /** Acknowledge / mute / unmute controls for one alert. */
@@ -31,7 +31,7 @@ export function AlertActions({ alert, back }: { alert: { id: string; status: str
           <label htmlFor={`mute-${alert.id}`} className="sr-only">
             Mute duration
           </label>
-          <select id={`mute-${alert.id}`} name="duration" className={`${inputClass} h-7 w-auto py-0 text-xs`} defaultValue="1d">
+          <select id={`mute-${alert.id}`} name="duration" className={`${fieldClass("sm")} w-auto py-0`} defaultValue="1d">
             <option value="1d">1 day</option>
             <option value="7d">7 days</option>
             {alert.cycle_reset_at ? <option value="cycle">Until cycle resets</option> : null}
