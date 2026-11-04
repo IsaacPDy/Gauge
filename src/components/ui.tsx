@@ -45,7 +45,7 @@ const VARIANTS: Record<Variant, string> = {
   danger: "bg-surface text-crit border-crit/40 hover:bg-crit-soft",
   ghost: "bg-transparent text-muted border-transparent hover:bg-surface-2 hover:text-text",
 };
-const SIZES = { sm: "h-7 px-2.5 text-xs", md: "h-9 px-3.5 text-sm" };
+const SIZES = { sm: "h-9 px-3 text-xs md:h-7 md:px-2.5", md: "h-11 px-4 text-sm md:h-9 md:px-3.5" };
 
 export function buttonClass(variant: Variant = "secondary", size: "sm" | "md" = "md") {
   return clsx(
@@ -114,7 +114,7 @@ export function Label({ htmlFor, children, hint }: { htmlFor?: string; children:
 }
 
 export const inputClass =
-  "h-9 w-full rounded-md border border-border-strong bg-surface px-2.5 text-sm text-text placeholder:text-faint focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-60";
+  "h-11 w-full rounded-md border border-border-strong bg-surface px-2.5 text-base text-text placeholder:text-faint md:h-9 md:text-sm focus:border-accent focus:outline-none disabled:cursor-not-allowed disabled:opacity-60";
 
 export function Input(props: ComponentProps<"input">) {
   return <input {...props} className={clsx(inputClass, props.className)} />;

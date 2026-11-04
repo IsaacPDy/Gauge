@@ -31,7 +31,7 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={toggle}
-      className="theme-toggle inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-text"
+      className="theme-toggle inline-flex size-10 items-center justify-center rounded-md md:size-8 text-muted hover:bg-surface-2 hover:text-text"
       aria-label="Toggle light and dark mode"
       title="Toggle light and dark mode"
     >

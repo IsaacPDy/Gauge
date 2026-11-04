@@ -41,7 +41,7 @@ function rateNote(r: UsdPhpRate | null): string {
 export function CurrencyToggle() {
   const { display, usdPhp, setCurrency } = useContext(CurrencyContext);
   return (
-    <div role="group" aria-label="Currency" title={rateNote(usdPhp)} className="inline-flex h-8 items-center rounded-md border border-border p-0.5 text-xs font-medium">
+    <div role="group" aria-label="Currency" title={rateNote(usdPhp)} className="inline-flex h-10 items-center md:h-8 rounded-md border border-border p-0.5 text-xs font-medium">
       {DISPLAY_CURRENCIES.map((c) => (
         <button
           key={c}
