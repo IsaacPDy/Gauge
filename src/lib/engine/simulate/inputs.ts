@@ -89,6 +89,8 @@ export interface NumberField {
   hint?: string;
   integer?: boolean;
   optional?: boolean;
+  /** Practical range for a quick-adjust slider; typing still allows the full min..max. */
+  slider?: { min: number; max: number; step: number; log?: boolean };
 }
 
 export interface EnumField {
@@ -99,7 +101,7 @@ export interface EnumField {
   options: { value: string; label: string }[];
 }
 
-type NumberExtras = Partial<Pick<NumberField, "unit" | "hint" | "integer" | "optional">>;
+type NumberExtras = Partial<Pick<NumberField, "unit" | "hint" | "integer" | "optional" | "slider">>;
 
 function num(name: NumberKey, url: string, label: string, group: FieldGroup, min: number, max: number, step: number, extra: NumberExtras = {}): NumberField {
   return { kind: "number", name, url, label, group, min, max, step, ...extra };
@@ -122,30 +124,30 @@ export const ENUM_FIELDS: EnumField[] = [
 ];
 
 export const NUMBER_FIELDS: NumberField[] = [
-  num("seats", "seats", "Vercel seats", "stack", 1, 1_000, 1, { integer: true }),
-  num("mau", "mau", "Monthly active users", "traffic", 0, 100_000_000, 100, { integer: true, unit: "users" }),
-  num("dauPct", "dau", "Daily active share", "traffic", 1, 100, 1, { unit: "%", hint: "of MAU on a typical day" }),
-  num("sessionsPerDay", "spd", "Sessions per day", "traffic", 0.1, 50, 0.1, { hint: "per active user" }),
-  num("requestsPerSession", "rps", "Requests per session", "traffic", 1, 1_000, 1),
-  num("peakToAvg", "pk", "Peak vs. average", "traffic", 1, 50, 0.5, { unit: "×" }),
-  num("functionPct", "fn", "Requests using an Edge Function", "traffic", 0, 100, 1, { unit: "%" }),
-  num("realtimePct", "rt", "Daily users on Realtime", "traffic", 0, 100, 1, { unit: "%" }),
-  num("realtimeMsgsPerUserDay", "rtm", "Realtime messages", "traffic", 0, 100_000, 1, { hint: "per Realtime user per day" }),
-  num("cpuMs", "cpu", "CPU time per request", "traffic", 1, 30_000, 1, { unit: "ms", hint: "server functions" }),
-  num("queriesPerRequest", "qpr", "DB queries per request", "database", 0, 50, 0.5),
+  num("seats", "seats", "Vercel seats", "stack", 1, 1_000, 1, { integer: true , slider: { min: 1, max: 100, step: 1, log: true } }),
+  num("mau", "mau", "Monthly active users", "traffic", 0, 100_000_000, 100, { integer: true, unit: "users", slider: { min: 100, max: 5_000_000, step: 100, log: true } }),
+  num("dauPct", "dau", "Daily active share", "traffic", 1, 100, 1, { unit: "%", hint: "of MAU on a typical day", slider: { min: 1, max: 100, step: 1 } }),
+  num("sessionsPerDay", "spd", "Sessions per day", "traffic", 0.1, 50, 0.1, { hint: "per active user", slider: { min: 0.1, max: 20, step: 0.1 } }),
+  num("requestsPerSession", "rps", "Requests per session", "traffic", 1, 1_000, 1, { slider: { min: 1, max: 200, step: 1 } }),
+  num("peakToAvg", "pk", "Peak vs. average", "traffic", 1, 50, 0.5, { unit: "×", slider: { min: 1, max: 20, step: 0.5 } }),
+  num("functionPct", "fn", "Requests using an Edge Function", "traffic", 0, 100, 1, { unit: "%", slider: { min: 0, max: 100, step: 1 } }),
+  num("realtimePct", "rt", "Daily users on Realtime", "traffic", 0, 100, 1, { unit: "%", slider: { min: 0, max: 100, step: 1 } }),
+  num("realtimeMsgsPerUserDay", "rtm", "Realtime messages", "traffic", 0, 100_000, 1, { hint: "per Realtime user per day", slider: { min: 1, max: 10_000, step: 1, log: true } }),
+  num("cpuMs", "cpu", "CPU time per request", "traffic", 1, 30_000, 1, { unit: "ms", hint: "server functions", slider: { min: 1, max: 1_000, step: 1, log: true } }),
+  num("queriesPerRequest", "qpr", "DB queries per request", "database", 0, 50, 0.5, { slider: { min: 0, max: 20, step: 0.5 } }),
   num("dbQueriesOverride", "dbq", "DB queries per month", "database", 0, 1e13, 1_000, { integer: true, optional: true, hint: "optional; replaces the derived count" }),
-  num("readPct", "rd", "Reads", "database", 0, 100, 1, { unit: "%", hint: "of queries" }),
-  num("hitPct", "hit", "Cache hit rate", "database", 0, 99, 1, { unit: "%", hint: "of reads" }),
-  num("dbKBPerUser", "dbkb", "Database data per user", "database", 0, 100_000, 1, { unit: "KB" }),
-  num("responseKB", "kb", "Response size", "data", 0.1, 10_000, 0.1, { unit: "KB", hint: "per API request" }),
-  num("fileMBPerUser", "fmb", "Files stored per user", "data", 0, 100_000, 0.1, { unit: "MB" }),
-  num("fileDownloadMBPerUser", "fdl", "File downloads per user", "data", 0, 100_000, 0.1, { unit: "MB/mo" }),
-  num("growthPct", "g", "Monthly MAU growth", "growth", -50, 200, 1, { unit: "%" }),
-  num("headroomPct", "hr", "Compute headroom", "assumptions", 10, 100, 5, { unit: "%", hint: "highest share of capacity to use" }),
-  num("queryMs", "qms", "Average query time", "assumptions", 0.1, 10_000, 0.1, { unit: "ms" }),
-  num("cachedKeysPct", "ck", "Data held in cache", "assumptions", 0, 100, 1, { unit: "%" }),
-  num("cacheValueKB", "cvk", "Cache value size", "assumptions", 0.01, 100_000, 0.01, { unit: "KB" }),
-  num("avgFileMB", "fsz", "Average file size", "assumptions", 0.001, 100_000, 0.001, { unit: "MB" }),
+  num("readPct", "rd", "Reads", "database", 0, 100, 1, { unit: "%", hint: "of queries" , slider: { min: 0, max: 100, step: 1 } }),
+  num("hitPct", "hit", "Cache hit rate", "database", 0, 99, 1, { unit: "%", hint: "of reads" , slider: { min: 0, max: 99, step: 1 } }),
+  num("dbKBPerUser", "dbkb", "Database data per user", "database", 0, 100_000, 1, { unit: "KB" , slider: { min: 1, max: 10000, step: 1, log: true } }),
+  num("responseKB", "kb", "Response size", "data", 0.1, 10_000, 0.1, { unit: "KB", hint: "per API request" , slider: { min: 0.1, max: 1000, step: 0.1, log: true } }),
+  num("fileMBPerUser", "fmb", "Files stored per user", "data", 0, 100_000, 0.1, { unit: "MB" , slider: { min: 0.1, max: 1000, step: 0.1, log: true } }),
+  num("fileDownloadMBPerUser", "fdl", "File downloads per user", "data", 0, 100_000, 0.1, { unit: "MB/mo" , slider: { min: 0.1, max: 1000, step: 0.1, log: true } }),
+  num("growthPct", "g", "Monthly MAU growth", "growth", -50, 200, 1, { unit: "%" , slider: { min: -50, max: 200, step: 1 } }),
+  num("headroomPct", "hr", "Compute headroom", "assumptions", 10, 100, 5, { unit: "%", hint: "highest share of capacity to use" , slider: { min: 10, max: 100, step: 5 } }),
+  num("queryMs", "qms", "Average query time", "assumptions", 0.1, 10_000, 0.1, { unit: "ms" , slider: { min: 0.1, max: 1000, step: 0.1, log: true } }),
+  num("cachedKeysPct", "ck", "Data held in cache", "assumptions", 0, 100, 1, { unit: "%" , slider: { min: 0, max: 100, step: 1 } }),
+  num("cacheValueKB", "cvk", "Cache value size", "assumptions", 0.01, 100_000, 0.01, { unit: "KB" , slider: { min: 0.1, max: 1000, step: 0.1, log: true } }),
+  num("avgFileMB", "fsz", "Average file size", "assumptions", 0.001, 100_000, 0.001, { unit: "MB" , slider: { min: 0.01, max: 1000, step: 0.01, log: true } }),
 ];
 
 const FIELDS = [...ENUM_FIELDS, ...NUMBER_FIELDS];

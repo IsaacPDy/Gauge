@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CurrencyProvider, CurrencyToggle } from "@/components/currency";
 import { Logo } from "@/components/logo";
 import { InboxLink, SideNav } from "@/components/nav";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { countOpenAlerts, countUnreadInApp } from "@/db/repos/alerts";
 import { getDisplay } from "@/lib/currency-server";
 import { getSession } from "@/lib/session";
@@ -27,6 +28,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </Link>
             <div className="flex items-center gap-2 md:hidden">
               <CurrencyToggle />
+              <ThemeToggle />
               <InboxLink unread={unreadCount} />
             </div>
           </div>
@@ -42,6 +44,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </p>
             <div className="flex items-center gap-2">
               <CurrencyToggle />
+              <ThemeToggle />
               <InboxLink unread={unreadCount} />
               <span className="hidden max-w-48 truncate text-xs text-muted lg:inline">{user.email}</span>
               <form action="/auth/signout" method="post">
