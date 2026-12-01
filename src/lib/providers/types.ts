@@ -75,7 +75,7 @@ export const CAPABILITY_LABELS: Record<keyof Capabilities, string> = {
 export type DemoSimulation = "none" | "auth_expired" | "rate_limited" | "outage" | "permission";
 
 export type Credentials =
-  | { kind: "token"; token: string }
+  | { kind: "token"; token: string; fields?: Record<string, string>; identity?: string }
   | { kind: "oauth"; accessToken: string; refreshToken: string; expiresAt: string }
   | { kind: "demo"; simulate: DemoSimulation };
 
@@ -200,6 +200,9 @@ export interface TokenConnectInfo {
   /** Shown next to the label, e.g. "(starts with sbp_)". */
   tokenHint?: string;
   placeholder?: string;
+  tokenMultiline?: boolean;
+  singleAccount?: boolean;
+  fields?: { name: string; label: string; secret?: boolean; optional?: boolean }[];
   /** Where the user creates the token. */
   createUrl: string;
   steps: string[];

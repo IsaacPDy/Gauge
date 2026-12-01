@@ -2,6 +2,8 @@ import { ProviderError } from "./types";
 
 export interface RequestOptions extends RequestInit {
   fetch?: typeof fetch;
+  /** Skip provider error bodies when they may contain credential material. */
+  sanitizeError?: boolean;
   timeoutMs?: number;
   /** Extra attempts for transient failures (network, 5xx, 429). */
   retries?: number;
@@ -45,7 +47,7 @@ export function errorForStatus(res: Response, bodyText: string): ProviderError {
 
 /** Fetches a URL with retries and normalized errors, returning the body as text. */
 export async function requestText(url: string, opts: RequestOptions = {}): Promise<string> {
-  const { fetch: fetchImpl = fetch, timeoutMs = 20_000, retries = 2, backoffMs = 500, ...init } = opts;
+  const { fetch: fetchImpl = fetch, timeoutMs = 20_000, retries = 2, backoffMs = 500, sanitizeError = false, ...init } = opts;
   let attempt = 0;
   for (;;) {
     let err: ProviderError;
@@ -53,7 +55,7 @@ export async function requestText(url: string, opts: RequestOptions = {}): Promi
       const res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
       const text = await res.text();
       if (res.ok) return text;
-      err = errorForStatus(res, text);
+      err = errorForStatus(res, sanitizeError ? "" : text);
     } catch (e) {
       if (e instanceof ProviderError) throw e;
       const name = (e as Error)?.name;

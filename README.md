@@ -2,7 +2,7 @@
 
 Limit Gauge connects to your cloud accounts with read-only access, discovers your projects, collects usage on a schedule, compares it against provider-reported or user-configured limits, forecasts the end of the billing cycle, and warns you (in-app and by email) before you hit a limit or an unexpected bill.
 
-It implements checkpoints 1–6 of the PRD (`writing-block.md`): the full MVP definition of done, plus forecasting and cost estimates. Supabase (OAuth or token), Vercel, Cloudflare and Neon (API tokens) are the real integrations. A clearly labelled **Demo provider** (development only) generates sample data so you can explore the whole product without credentials.
+It implements checkpoints 1–6 of the PRD (`writing-block.md`): the full MVP definition of done, plus forecasting and cost estimates. Connect Supabase (OAuth or token), Vercel, Cloudflare, Neon, Railway, DigitalOcean, Firebase, Google Cloud, AWS, Azure, Twilio, or SendGrid. A clearly labelled **Demo provider** (development only) generates sample data so you can explore the whole product without credentials.
 
 > Limit Gauge monitors and forecasts. It never shuts down services, changes plans or caps spending, and every estimate is labelled as one.
 
@@ -112,6 +112,21 @@ Provider APIs ──▶ Adapters (src/lib/providers) ──▶ Sync job (jobs/sy
 - **Connection health.** Provider errors are normalized: auth failures pause collection until you reauthorize, missing permissions retry daily, and transient errors (429/5xx/network) back off exponentially. Data older than your freshness threshold raises a *stale* alert. Failures never erase data or read as zero usage.
 - **Costs.** Provider-reported spend is kept separate from calculated estimates. Each estimate carries its pricing rule and version, and currencies are never mixed.
 
+### Connector coverage
+
+Open **Providers**, connect your provider, and select the discovered project or billing scope to monitor. The connect screen lists the permissions and limitations for that provider.
+
+| Provider | Coverage | Limitations |
+|---|---|---|
+| Railway | Per-project CPU, memory, volume and egress, plus workspace usage charges | One workspace; no service breakdown or estimated bill |
+| DigitalOcean | Team month-to-date usage charges | No Droplet or App Platform metrics or invoice history |
+| Firebase | Firestore document reads, writes and deletes | Monitoring counts can differ from billing; no Auth, Functions, storage or automatic Firestore quotas |
+| Google Cloud | Cloud Run requests | One project; no billing, budgets or service quotas |
+| AWS | Unblended spend from Cost Explorer | Cost data can lag a day or longer; AWS may charge for API calls; no budget or service-quota sync |
+| Azure | Subscription-level pre-tax spend | Billing agreement and access determine availability; no budget or resource-quota sync |
+| Twilio | SMS messages, standard voice minutes and account usage charges | One account or subaccount; excludes SIP and client calls |
+| SendGrid | Email requests, deliveries and monthly credits | Global endpoint only; credit monitoring requires a matching monthly reset |
+
 ### Cost simulator
 
 `/simulator` estimates monthly costs for a workload you describe, without reading any connected account. Pick a preset, turn on the services in your stack (Supabase, Firebase, Upstash Redis, Vercel, Cloudflare), and set where the API runs and where files live. Then adjust users, traffic, database queries, data sizes and growth.
@@ -166,6 +181,5 @@ While the tests run, do not run `npm run worker` or set `RUN_SCHEDULER_IN_PROCES
 
 ## Not yet built (later checkpoints)
 
-- Cloudflare, Firebase/GCP and AWS adapters (Checkpoint 7+). The catalog shows them as "coming soon", and the adapter interface is ready for them.
 - Checkpoint 8 launch items: data-retention jobs, encryption-key rotation tooling, CSP headers, privacy policy and terms, production monitoring, and end-to-end browser tests.
 - Team workspaces, Slack/Discord/webhook channels, anomaly detection and CSV export (Phase 2+).

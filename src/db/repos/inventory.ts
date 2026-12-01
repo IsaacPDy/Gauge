@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import { db } from "../client";
+import { db, type Db } from "../client";
 import { application_resources, applications, provider_accounts, provider_connections, provider_resources, sync_runs } from "../schema";
 import { pick } from "../pick";
 import type { WorkspaceScope } from "../scope";
@@ -42,15 +42,16 @@ const CONNECTION_PATCH_KEYS = [
   "consecutive_failures",
   "disconnected_at",
   "auth_method",
+  "granted_scopes",
   "last_manual_sync_at",
 ] as const;
 
 type ConnectionPatch = Partial<Pick<Row<"provider_connections">, (typeof CONNECTION_PATCH_KEYS)[number]>>;
 
-export async function patchConnection(s: WorkspaceScope, id: string, patch: ConnectionPatch): Promise<void> {
+export async function patchConnection(s: WorkspaceScope, id: string, patch: ConnectionPatch, database: Pick<Db, "update"> = db): Promise<void> {
   const values = pick(patch, CONNECTION_PATCH_KEYS);
   if (!Object.keys(values).length) return;
-  await db
+  await database
     .update(provider_connections)
     .set(values)
     .where(and(eq(provider_connections.id, id), eq(provider_connections.workspace_id, s.workspaceId)));
@@ -59,8 +60,9 @@ export async function patchConnection(s: WorkspaceScope, id: string, patch: Conn
 export async function insertConnection(
   s: WorkspaceScope,
   values: Omit<NewRow<"provider_connections">, "workspace_id" | "created_by">,
+  database: Pick<Db, "insert"> = db,
 ): Promise<{ id: string; workspace_id: string }> {
-  const [row] = await db
+  const [row] = await database
     .insert(provider_connections)
     .values({ ...values, workspace_id: s.workspaceId, created_by: s.userId })
     .returning({ id: provider_connections.id, workspace_id: provider_connections.workspace_id });

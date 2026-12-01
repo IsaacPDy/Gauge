@@ -1,6 +1,7 @@
 import { ExternalLink, KeyRound } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Card, CardBody, CardHeader, Notice, PageHeader } from "@/components/ui";
+import { CAPABILITY_LABELS } from "@/lib/providers/types";
 import { tokenProvider } from "@/lib/providers/registry";
 import { connectToken } from "../../actions";
 import { TokenForm } from "../../token-form";
@@ -14,12 +15,13 @@ export default async function ConnectTokenPage({ params }: PageProps<"/providers
   const adapter = tokenProvider((await params).provider);
   const info = adapter?.tokenConnect;
   if (!adapter || !info) notFound();
+  const limitations = Object.entries(adapter.capabilities).filter(([, capability]) => capability.level !== "supported" && capability.note);
 
   return (
     <>
       <PageHeader
         title={`Connect ${adapter.name}`}
-        description={`Limit Gauge reads your ${adapter.name} projects and usage with an API token. It never changes anything in your account.`}
+        description={`Limit Gauge uses your ${adapter.name} API credentials to read monitoring data. It never changes anything in your account.`}
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
@@ -43,8 +45,21 @@ export default async function ConnectTokenPage({ params }: PageProps<"/providers
               </div>
             ) : null}
             <a href={info.createUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-accent hover:underline">
-              Open {adapter.name} token settings <ExternalLink className="size-3.5" aria-hidden />
+              Open {adapter.name} credential settings <ExternalLink className="size-3.5" aria-hidden />
             </a>
+            {limitations.length ? (
+              <section className="space-y-2 border-t border-border pt-4" aria-label="Connector limitations">
+                <h2 className="text-sm font-medium">Connector limitations</h2>
+                <dl className="space-y-2 text-sm">
+                  {limitations.map(([name, capability]) => (
+                    <div key={name}>
+                      <dt className="font-medium">{CAPABILITY_LABELS[name as keyof typeof CAPABILITY_LABELS]}</dt>
+                      <dd className="text-muted">{capability.note}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            ) : null}
           </CardBody>
         </Card>
         <Card>
@@ -65,6 +80,8 @@ export default async function ConnectTokenPage({ params }: PageProps<"/providers
               tokenLabel={info.tokenLabel}
               tokenHint={info.tokenHint ?? ""}
               placeholder={info.placeholder ?? ""}
+              fields={info.fields}
+              tokenMultiline={info.tokenMultiline}
               submit="Validate and connect"
             />
           </CardBody>

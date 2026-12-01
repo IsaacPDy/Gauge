@@ -19,6 +19,7 @@
   "dependencies": {
     "@neondatabase/auth": "^0.7.0-beta",
     "@neondatabase/serverless": "^1.2.0",
+    "aws4fetch": "^1.0.20",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.54.0",

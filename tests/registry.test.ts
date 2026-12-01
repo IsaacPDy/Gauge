@@ -6,9 +6,8 @@ describe("tokenProvider", () => {
     expect(tokenProvider("supabase")?.id).toBe("supabase");
   });
 
-  it("rejects the demo provider, planned providers and unknown ids", () => {
+  it("rejects the demo provider and unknown ids", () => {
     expect(tokenProvider("demo")).toBeNull();
-    expect(tokenProvider("aws")).toBeNull();
     expect(tokenProvider("nope")).toBeNull();
   });
 

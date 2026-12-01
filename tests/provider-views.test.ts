@@ -51,7 +51,8 @@ describe("provider plan views", () => {
     ] }));
     for (const provider of PROVIDER_CATALOG) expect(html).toContain(`Plan for ${provider.name}`);
     expect(html).toContain("Connected to 2 accounts");
-    expect(html).toContain("Coming soon");
+    expect(html).toContain("Available");
+    expect(html).not.toContain("Coming soon");
     expect(html).toContain("100,000/day");
     expect(html).toContain("100 emails/day");
     expect(html).not.toContain("undefined");
