@@ -1,12 +1,17 @@
 import { eq } from "drizzle-orm";
-import { db } from "../../db/client";
+import { db, type Db } from "../../db/client";
 import { dbErrorMessage } from "../../db/errors";
+import { insertConnection, patchConnection } from "../../db/repos/inventory";
 import { provider_credentials } from "../../db/schema";
 import { decryptSecret, encryptSecret } from "../crypto";
 import { refreshTokens } from "../providers/supabase/oauth";
 import { type Credentials, ProviderError } from "../providers/types";
 
-export async function saveCredentials(connection: { id: string; workspace_id: string }, credentials: Credentials): Promise<void> {
+export async function saveCredentials(
+  connection: { id: string; workspace_id: string },
+  credentials: Credentials,
+  database: Pick<Db, "insert"> = db,
+): Promise<void> {
   const values = {
     connection_id: connection.id,
     workspace_id: connection.workspace_id,
@@ -15,7 +20,7 @@ export async function saveCredentials(connection: { id: string; workspace_id: st
     expires_at: credentials.kind === "oauth" ? credentials.expiresAt : null,
   };
   try {
-    await db
+    await database
       .insert(provider_credentials)
       .values(values)
       .onConflictDoUpdate({
@@ -25,6 +30,30 @@ export async function saveCredentials(connection: { id: string; workspace_id: st
   } catch (e) {
     throw new Error(`Storing credentials failed: ${dbErrorMessage(e)}`);
   }
+}
+
+export function createCredentialConnection(
+  scope: Parameters<typeof insertConnection>[0],
+  values: Parameters<typeof insertConnection>[1],
+  credentials: Credentials,
+) {
+  return db.transaction(async (tx) => {
+    const connection = await insertConnection(scope, values, tx);
+    await saveCredentials(connection, credentials, tx);
+    return connection;
+  });
+}
+
+export function replaceConnectionCredentials(
+  scope: Parameters<typeof patchConnection>[0],
+  connection: { id: string; workspace_id: string },
+  patch: Parameters<typeof patchConnection>[2],
+  credentials: Credentials,
+) {
+  return db.transaction(async (tx) => {
+    await patchConnection(scope, connection.id, patch, tx);
+    await saveCredentials(connection, credentials, tx);
+  });
 }
 
 export async function deleteCredentials(connectionId: string): Promise<Credentials | null> {

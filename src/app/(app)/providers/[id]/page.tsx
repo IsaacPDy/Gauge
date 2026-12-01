@@ -50,6 +50,7 @@ export default async function ConnectionPage({ params, searchParams }: PageProps
   }
 
   const adapter = getAdapter(conn.provider);
+  const tokenConnect = adapter?.tokenConnect;
   const accounts = inv.accounts.filter((a) => a.connection_id === conn.id);
   const resources = inv.resources.filter((r) => r.connection_id === conn.id);
   const monitoredCount = resources.filter((r) => r.is_monitored).length;
@@ -202,18 +203,20 @@ export default async function ConnectionPage({ params, searchParams }: PageProps
                 </details>
               </>
             ) : null}
-            {conn.provider !== "supabase" && getAdapter(conn.provider)?.tokenConnect ? (
+            {conn.provider !== "supabase" && tokenConnect ? (
               <details open={conn.status === "reauth_required" || conn.status === "disconnected"}>
                 <summary className="cursor-pointer text-sm font-medium">
-                  Replace {getAdapter(conn.provider)!.tokenConnect!.tokenLabel.toLowerCase()}
+                  Replace {tokenConnect.tokenLabel.toLowerCase()}
                 </summary>
                 <div className="mt-3">
                   <TokenForm
                     action={replaceToken}
                     connectionId={conn.id}
-                    tokenLabel={getAdapter(conn.provider)!.tokenConnect!.tokenLabel}
-                    tokenHint={getAdapter(conn.provider)!.tokenConnect!.tokenHint ?? ""}
-                    placeholder={getAdapter(conn.provider)!.tokenConnect!.placeholder ?? ""}
+                    tokenLabel={tokenConnect.tokenLabel}
+                    tokenHint={tokenConnect.tokenHint ?? ""}
+                    placeholder={tokenConnect.placeholder ?? ""}
+                    fields={tokenConnect.fields}
+                    tokenMultiline={tokenConnect.tokenMultiline}
                     submit="Validate and replace"
                   />
                 </div>

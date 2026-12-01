@@ -10,9 +10,10 @@ import * as applicationsRepo from "@/db/repos/applications";
 import * as inventory from "@/db/repos/inventory";
 import type { WorkspaceScope } from "@/db/scope";
 import { audit, countRecentAudits } from "@/lib/audit";
-import { deleteCredentials, saveCredentials } from "@/lib/jobs/credentials";
+import { createCredentialConnection, deleteCredentials, replaceConnectionCredentials, saveCredentials } from "@/lib/jobs/credentials";
 import { recalculateWorkspace } from "@/lib/jobs/recalc";
 import { runConnectionSync } from "@/lib/jobs/sync";
+import { parseCredentialForm } from "@/lib/providers/credential-form";
 import { demoEnabled, getAdapter, PROVIDER_NAMES, tokenProvider } from "@/lib/providers/registry";
 import { oauthConfigured, revokeTokens } from "@/lib/providers/supabase/oauth";
 import { type Credentials, type DemoSimulation, ProviderError } from "@/lib/providers/types";
@@ -49,7 +50,7 @@ function describeProviderError(e: unknown): string {
   switch (e.code) {
     case "auth_invalid":
     case "auth_expired":
-      return "The provider rejected these credentials. Check that the token is correct and has not been revoked.";
+      return "The provider rejected these credentials. Check the credential values and whether they have expired or been revoked.";
     case "permission_denied":
       return "The credentials are valid but lack the read permissions Limit Gauge needs.";
     case "rate_limited":
@@ -76,15 +77,14 @@ async function createConnection(opts: {
   grantedScopes: string[];
 }) {
   const adapter = getAdapter(opts.provider)!;
-  const conn = await inventory.insertConnection(opts.scope, {
+  const conn = await createCredentialConnection(opts.scope, {
     provider: opts.provider,
     label: opts.label,
     auth_method: opts.authMethod,
     status: "syncing",
     granted_scopes: opts.grantedScopes,
     capabilities: { declared: adapter.capabilities } as unknown as Json,
-  });
-  await saveCredentials(conn, opts.credentials);
+  }, opts.credentials);
   await audit({
     workspaceId: opts.scope.workspaceId,
     actorId: opts.scope.userId,
@@ -99,24 +99,25 @@ async function createConnection(opts: {
   return conn.id;
 }
 
-const tokenForm = z.object({
-  label: z.string().trim().min(1, "Give the connection a name").max(80),
-  token: z.string().trim().min(10, "Paste a valid access token").max(500),
-});
+const connectionLabel = z.string().trim().min(1, "Give the connection a name").max(80);
 
 /** Connects any token provider. Bound to a provider id on the connect page. */
 export async function connectToken(provider: string, _: FormState, form: FormData): Promise<FormState> {
   const adapter = tokenProvider(provider);
   if (!adapter) return { error: "This provider can't be connected with a token yet." };
   const { user, workspace, scope } = await getSession();
-  const parsed = tokenForm.safeParse({ label: form.get("label"), token: form.get("token") });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
+  const label = connectionLabel.safeParse(form.get("label"));
+  if (!label.success) return { error: label.error.issues[0]?.message };
+  const parsed = parseCredentialForm(form, adapter.tokenConnect);
+  if ("error" in parsed) return { error: parsed.error };
   if (await tooManyConnectionAttempts(workspace.id)) return { error: "Too many connection attempts. Try again in an hour." };
 
-  const credentials: Credentials = { kind: "token", token: parsed.data.token };
+  const { credentials } = parsed;
   let grantedScopes: string[];
   try {
-    ({ grantedScopes } = await adapter.validate({ credentials, now: new Date() }));
+    const verified = await adapter.validate({ credentials, now: new Date() });
+    grantedScopes = verified.grantedScopes;
+    if (adapter.tokenConnect?.singleAccount) credentials.identity = verified.identity;
   } catch (e) {
     await audit({ workspaceId: workspace.id, actorId: user.id, action: "connection.create_failed", details: { provider: adapter.id } });
     return { error: describeProviderError(e) };
@@ -124,7 +125,7 @@ export async function connectToken(provider: string, _: FormState, form: FormDat
   const id = await createConnection({
     scope,
     provider: adapter.id,
-    label: parsed.data.label,
+    label: label.data,
     authMethod: "token",
     credentials,
     grantedScopes,
@@ -152,24 +153,38 @@ export async function connectDemo() {
 
 export async function replaceToken(_: FormState, form: FormData): Promise<FormState> {
   const { user, workspace, scope, connection } = await ownedConnection(form.get("connectionId"));
-  const token = z.string().trim().min(10).max(500).safeParse(form.get("token"));
-  if (!token.success) return { error: "Paste a valid access token." };
-  const credentials: Credentials = { kind: "token", token: token.data };
+  const adapter = tokenProvider(connection.provider);
+  if (!adapter) return { error: "This provider does not accept API credentials." };
+  const parsed = parseCredentialForm(form, adapter.tokenConnect);
+  if ("error" in parsed) return { error: parsed.error };
+  if (await tooManyConnectionAttempts(workspace.id)) return { error: "Too many connection attempts. Try again in an hour." };
+  const { credentials } = parsed;
+  let grantedScopes: string[];
   try {
-    await getAdapter(connection.provider)!.validate({ credentials, now: new Date() });
+    const verified = await adapter.validate({ credentials, now: new Date() });
+    grantedScopes = verified.grantedScopes;
+    if (adapter.tokenConnect?.singleAccount) credentials.identity = verified.identity;
   } catch (e) {
+    await audit({ workspaceId: workspace.id, actorId: user.id, action: "connection.create_failed", details: { provider: adapter.id } });
     return { error: describeProviderError(e) };
   }
-  await saveCredentials(connection, credentials);
-  await inventory.patchConnection(scope, connection.id, {
+  if (credentials.identity) {
+    const accounts = (await inventory.listAccounts(scope)).filter((account) => account.connection_id === connection.id && account.status === "active");
+    if (accounts.some((account) => account.external_id !== credentials.identity)) {
+      return { error: "Use credentials for the same provider account. Add a separate connection for a different account." };
+    }
+  }
+  const now = new Date().toISOString();
+  await replaceConnectionCredentials(scope, connection, {
     auth_method: "token",
+    granted_scopes: grantedScopes,
     status: "syncing",
     status_detail: null,
-    status_changed_at: new Date().toISOString(),
-    next_sync_at: new Date().toISOString(),
+    status_changed_at: now,
+    next_sync_at: now,
     consecutive_failures: 0,
     disconnected_at: null,
-  });
+  }, credentials);
   await audit({ workspaceId: workspace.id, actorId: user.id, action: "connection.credentials_rotated", targetType: "provider_connection", targetId: connection.id });
   syncInBackground(connection.id, workspace.id, "manual");
   redirect(withParams(`/providers/${connection.id}`, { ok: "Credentials replaced. Syncing now." }));

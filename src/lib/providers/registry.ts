@@ -1,4 +1,11 @@
 import type { MetricDefinition, PricingRule, ProviderId } from "../types";
+import { awsAdapter } from "./aws/adapter";
+import { azureAdapter } from "./azure/adapter";
+import { digitaloceanAdapter } from "./digitalocean/adapter";
+import { firebaseAdapter, gcpAdapter } from "./google/adapter";
+import { railwayAdapter } from "./railway/adapter";
+import { sendgridAdapter } from "./sendgrid/adapter";
+import { twilioAdapter } from "./twilio/adapter";
 import { demoAdapter } from "./demo/adapter";
 import { cloudflareAdapter } from "./cloudflare/adapter";
 import { neonAdapter } from "./neon/adapter";
@@ -15,6 +22,14 @@ const ADAPTERS: Partial<Record<ProviderId, ProviderAdapter>> = {
   neon: neonAdapter,
   cloudflare: cloudflareAdapter,
   vercel: vercelAdapter,
+  aws: awsAdapter,
+  azure: azureAdapter,
+  digitalocean: digitaloceanAdapter,
+  firebase: firebaseAdapter,
+  gcp: gcpAdapter,
+  railway: railwayAdapter,
+  sendgrid: sendgridAdapter,
+  twilio: twilioAdapter,
   demo: demoAdapter,
 };
 
