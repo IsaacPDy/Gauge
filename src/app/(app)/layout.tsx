@@ -22,9 +22,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2">
           Skip to content
         </a>
-        <aside className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur md:z-auto md:bg-surface md:backdrop-blur-none md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:border-r md:border-b-0">
+        <SideNav alertCount={openAlerts} workspaceId={workspace.id} />
+        <div className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur md:hidden">
           <div className="flex items-center justify-between px-4 py-3 md:py-4">
-            <Link href="/home" aria-label="Limit Gauge home">
+            <Link href="/applications" aria-label="Limit Gauge My Applications">
               <Logo />
             </Link>
             <div className="flex items-center gap-2 md:hidden">
@@ -33,10 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <InboxLink unread={unreadCount} />
             </div>
           </div>
-          <div className="hidden px-2 pb-2 md:block md:px-3">
-            <SideNav alertCount={openAlerts} />
-          </div>
-        </aside>
+        </div>
 
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="hidden items-center justify-between gap-4 border-b border-border bg-surface px-6 py-2.5 md:flex">
@@ -64,7 +62,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {children}
           </main>
         </div>
-        <MobileTabBar alertCount={openAlerts} email={user.email} workspace={workspace.name} />
+        <MobileTabBar alertCount={openAlerts} email={user.email} workspace={workspace.name} workspaceId={workspace.id} />
       </div>
     </CurrencyProvider>
   );

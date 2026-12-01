@@ -1,52 +1,70 @@
 "use client";
 
 import clsx from "clsx";
-import { Bell, Boxes, Calculator, Cloud, Ellipsis, Gauge, Home, LogOut, Settings, Siren } from "lucide-react";
+import { Bell, Boxes, Calculator, Cloud, Ellipsis, Gauge, Layers, LogOut, PanelLeftClose, PanelLeftOpen, Settings, Siren } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BottomSheet } from "@/components/sheet";
+import { Logo } from "@/components/logo";
+import { ApplicationShortcuts } from "@/components/application-shortcuts";
 import { iconButtonClass } from "@/components/ui";
 
 const isActive = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
 
 const ITEMS = [
-  { href: "/home", label: "Home", icon: Home },
-  { href: "/applications", label: "Applications", icon: Boxes },
-  { href: "/providers", label: "Providers", icon: Cloud },
-  { href: "/usage", label: "Usage", icon: Gauge },
-  { href: "/simulator", label: "Simulator", icon: Calculator },
+  { href: "/applications", label: "My Applications", icon: Boxes },
   { href: "/alerts", label: "Alerts", icon: Siren },
+  { href: "/shared-quotas", label: "Shared Quotas", icon: Gauge },
+  { href: "/providers", label: "Providers", icon: Cloud },
+  { href: "/simulator", label: "Cost Simulator", icon: Calculator },
+  { href: "/simulator/compare", label: "Compare Plans", icon: Layers },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
-export function SideNav({ alertCount }: { alertCount: number }) {
+const navActive = (path: string, href: string) =>
+  href === "/simulator" ? path === href : isActive(path, href);
+
+export function SideNav({ alertCount, workspaceId }: { alertCount: number; workspaceId: string }) {
   const path = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const CollapseIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
-    <nav aria-label="Main" className="flex flex-col gap-1">
-      {ITEMS.map(({ href, label, icon: Icon }) => {
-        const active = isActive(path, href);
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={active ? "page" : undefined}
-            className={clsx(
-              "flex shrink-0 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors",
-              active ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-2 hover:text-text",
-            )}
-          >
-            <Icon className="size-4" aria-hidden />
-            {label}
-            {href === "/alerts" && alertCount > 0 ? (
-              <span className="num ml-auto rounded-full bg-crit px-1.5 text-[11px] leading-4 font-semibold text-white" aria-label={`${alertCount} active`}>
-                {alertCount}
-              </span>
-            ) : null}
-          </Link>
-        );
-      })}
-    </nav>
+    <aside className={clsx("sticky top-0 hidden h-dvh shrink-0 overflow-y-auto border-r border-border bg-surface md:block", collapsed ? "w-14" : "w-56")}>
+      <div className={clsx("flex items-center gap-1 px-2 py-3", !collapsed && "justify-between pl-4")}>
+        {!collapsed ? <Link href="/applications" aria-label="Limit Gauge My Applications"><Logo /></Link> : null}
+        <button type="button" className={iconButtonClass} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!collapsed} onClick={() => setCollapsed((value) => !value)}><CollapseIcon className="size-4" aria-hidden /></button>
+      </div>
+      <nav aria-label="Main" className="flex flex-col gap-1 px-2">
+        {ITEMS.map(({ href, label, icon: Icon }) => {
+          const active = navActive(path, href);
+          return (
+            <div key={href}>
+              {href === "/settings" && !collapsed ? <ApplicationShortcuts workspaceId={workspaceId} /> : null}
+              <Link
+                href={href}
+                aria-current={active ? "page" : undefined}
+                aria-label={label}
+                title={collapsed ? label : undefined}
+                className={clsx(
+                  "relative flex items-center gap-2.5 rounded-md py-2 text-sm font-medium transition-colors",
+                  collapsed ? "justify-center" : "px-2.5",
+                  active ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-2 hover:text-text",
+                )}
+              >
+                <Icon className="size-4 shrink-0" aria-hidden />
+                {!collapsed ? label : null}
+                {href === "/alerts" && alertCount > 0 ? (
+                  <span className={clsx("num rounded-full bg-crit px-1 text-[10px] leading-4 font-semibold text-white", collapsed ? "absolute -top-1 right-0" : "ml-auto")}
+                    aria-label={`${alertCount} active`}>{alertCount > 99 ? "99+" : alertCount}</span>
+                ) : null}
+              </Link>
+            </div>
+          );
+        })}
+      </nav>
+    </aside>
   );
 }
 
@@ -67,16 +85,16 @@ export function InboxLink({ unread }: { unread: number }) {
   );
 }
 
-// Phones get a thumb-reach tab bar. The two least-used destinations live behind "More" with account actions.
-const TABS = ITEMS.slice(0, 4).map((item) => ({ ...item, short: item.label === "Applications" ? "Apps" : item.label }));
+// Phones keep applications and alerts in reach, with the other destinations under More.
+const TABS = [{ ...ITEMS[0], short: "Apps" }];
 const ALERTS = ITEMS.find((i) => i.href === "/alerts")!;
-const MORE = ITEMS.filter((i) => i.href === "/simulator" || i.href === "/settings");
+const MORE = ITEMS.slice(2);
 
 const tabClass = (on: boolean) =>
   clsx("relative flex min-h-(--tabbar-h) flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors", on ? "text-accent" : "text-muted active:text-text");
 const pillClass = (on: boolean) => clsx("flex h-7 w-12 items-center justify-center rounded-full transition-colors", on && "bg-accent-soft");
 
-function TabLink({ href, label, icon: Icon, active, badge }: { href: string; label: string; icon: typeof Home; active: boolean; badge?: number }) {
+function TabLink({ href, label, icon: Icon, active, badge }: { href: string; label: string; icon: typeof Boxes; active: boolean; badge?: number }) {
   return (
     <Link href={href} aria-current={active ? "page" : undefined} className={tabClass(active)}>
       <span className={pillClass(active)}>
@@ -92,10 +110,10 @@ function TabLink({ href, label, icon: Icon, active, badge }: { href: string; lab
   );
 }
 
-export function MobileTabBar({ alertCount, email, workspace }: { alertCount: number; email: string; workspace: string }) {
+export function MobileTabBar({ alertCount, email, workspace, workspaceId }: { alertCount: number; email: string; workspace: string; workspaceId: string }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
-  const moreActive = MORE.some((i) => isActive(path, i.href));
+  const moreActive = MORE.some((i) => navActive(path, i.href));
 
   // Navigating closes the sheet.
   useEffect(() => setOpen(false), [path]);
@@ -108,14 +126,15 @@ export function MobileTabBar({ alertCount, email, workspace }: { alertCount: num
             <li key={href}>
               <Link
                 href={href}
-                aria-current={isActive(path, href) ? "page" : undefined}
-                className={clsx("flex min-h-touch items-center gap-3 px-3 text-sm font-medium active:bg-surface-2", isActive(path, href) ? "text-accent" : "text-text")}
+                aria-current={navActive(path, href) ? "page" : undefined}
+                className={clsx("flex min-h-touch items-center gap-3 px-3 text-sm font-medium active:bg-surface-2", navActive(path, href) ? "text-accent" : "text-text")}
               >
                 <Icon className="size-5" aria-hidden />
                 {label}
               </Link>
             </li>
           ))}
+          <li><ApplicationShortcuts workspaceId={workspaceId} /></li>
           <li>
             <form action="/auth/signout" method="post">
               <button type="submit" className="flex min-h-touch w-full items-center gap-3 px-3 text-sm font-medium text-crit active:bg-crit-soft">

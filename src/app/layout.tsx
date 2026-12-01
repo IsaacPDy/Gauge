@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: "Monitor cloud usage, quotas and projected overages across providers.",
 };
 
-const THEME_COLOR = { light: "#f6f7f9", dark: "#0c0f15" } as const;
+const THEME_COLOR = { light: "#f6f7f9", dark: "#171a19" } as const;
 
 async function savedTheme() {
   return parseTheme((await cookies()).get(THEME_COOKIE)?.value);
