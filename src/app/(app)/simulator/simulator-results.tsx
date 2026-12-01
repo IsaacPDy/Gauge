@@ -1,5 +1,6 @@
 "use client";
 
+import { Term } from "@/components/term-info";
 import { Calculator, ExternalLink } from "lucide-react";
 import { CostProjectionChart } from "@/components/charts";
 import { useCurrency } from "@/components/currency";
@@ -52,7 +53,7 @@ export function SimulatorResults({ result, month, onMonth, query }: { result: Si
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatCard label="Month 1" value={usd(first.total)} hint="per month, estimated" />
-        <StatCard label="Month 12" value={usd(last.total)} hint={`${formatCount(last.usage.mau)} MAU`} />
+        <StatCard label="Month 12" value={usd(last.total)} hint={<>{formatCount(last.usage.mau)} <Term>MAU</Term></>} />
         <StatCard label="Cost per MAU" value={first.usage.mau > 0 ? formatPerUser(first.total / first.usage.mau, display) : "—"} hint="month 1" />
         <StatCard
           label="Peak DB load"
@@ -143,7 +144,7 @@ export function SimulatorResults({ result, month, onMonth, query }: { result: Si
                   return (
                     <tr key={i.key}>
                       <Td className="min-w-44">
-                        {i.label}
+                        <Term>{i.label}</Term>
                         {i.restricted ? (
                           <Badge tone="crit" className="ml-2">
                             Over plan limit

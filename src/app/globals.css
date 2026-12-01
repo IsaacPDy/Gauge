@@ -215,3 +215,28 @@ body {
 body {
   overflow-x: clip;
 }
+
+/* The top layer keeps help visible above scrolling cards and tables. */
+.term-info-popover {
+  inset: auto 0 1rem;
+  width: min(17rem, calc(100vw - 2rem));
+  margin: 0 auto;
+}
+
+@media (min-width: 48rem) {
+  @supports (position-area: block-end span-inline-end) {
+    .term-info-popover {
+      inset: auto;
+      margin: 0.25rem 0;
+      position-area: block-end span-inline-end;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+  }
+}
+
+@supports not selector(:popover-open) {
+  .term-info-button,
+  .term-info-popover {
+    display: none;
+  }
+}

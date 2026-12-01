@@ -1,3 +1,4 @@
+import { Term, TermInfo } from "@/components/term-info";
 import { ExternalLink, Gauge } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -115,20 +116,23 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
             </option>
           ))}
         </Select>
-        <Select name="scope" defaultValue={scope} aria-label="Scope">
-          {["Organizations", "Resources"].map((g) => {
-            const opts = scopes.filter((s) => s.group === g);
-            return opts.length ? (
-              <optgroup key={g} label={g}>
-                {opts.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null;
-          })}
-        </Select>
+        <div className="flex min-w-0 items-center gap-1">
+          <Select name="scope" defaultValue={scope} aria-label="Scope" className="min-w-0">
+            {["Organizations", "Resources"].map((g) => {
+              const opts = scopes.filter((s) => s.group === g);
+              return opts.length ? (
+                <optgroup key={g} label={g}>
+                  {opts.map((s) => (
+                    <option key={s.value} value={s.value}>
+                      {s.label}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null;
+            })}
+          </Select>
+          <TermInfo term="Scope" />
+        </div>
         <Select name="range" defaultValue={String(range)} aria-label="Time range">
           <option value="7">Last 7 days</option>
           <option value="30">Last 30 days</option>
@@ -349,7 +353,7 @@ async function MetricDetails({
         </Link>
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-medium">{metric.name}</span>
+        <span className="font-medium"><Term description={metric.description}>{metric.name}</Term></span>
         <span className="text-muted">·</span>
         <span className="text-muted">{resource?.name ?? account?.name}</span>
         <SourceBadge kind={derivationBadge} />
@@ -451,7 +455,7 @@ async function MetricDetails({
 
       <Card className="mb-6">
         <CardHeader
-          title={metric.aggregation === "incremental" ? `${metric.name}, cycle-to-date` : metric.aggregation === "cumulative" ? `${metric.name}, cycle-to-date` : metric.name}
+          title={isCycleMetric ? <>{metric.name}, <Term>cycle-to-date</Term></> : metric.name}
           description={
             <>
               Solid line: collected data. Dashed: projection to the end of the cycle (estimate).

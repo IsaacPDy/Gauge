@@ -1,5 +1,6 @@
 "use client";
 
+import { Term } from "@/components/term-info";
 import { useState } from "react";
 import { Badge, Card, CardHeader, inputClass } from "@/components/ui";
 import { PROVIDER_PLANS } from "@/lib/providers/plans";
@@ -54,7 +55,7 @@ export function ProviderComparison({ connections }: { connections: readonly Conn
                 </thead>
                 <tbody>
                   <tr className="border-b border-border">
-                    <th scope="row" className="p-4 align-top text-xs font-medium text-muted">Plan / tier</th>
+                    <th scope="row" className="p-4 align-top text-xs font-medium text-muted"><Term>Plan / tier</Term></th>
                     {columns.map(({ provider, profile, plan }) => (
                       <td key={provider.id} className="p-4 align-top">
                         <select aria-label={`Plan for ${provider.name}`} value={plan.id} className={`${inputClass} w-full`}
@@ -69,15 +70,15 @@ export function ProviderComparison({ connections }: { connections: readonly Conn
                     {columns.map(({ provider, plan }) => <td key={provider.id} className="p-4 align-top font-semibold text-accent">{plan.price}</td>)}
                   </tr>
                   <tr className="border-b border-border">
-                    <th scope="row" className="p-4 align-top text-xs font-medium text-muted">Included usage &amp; limits</th>
+                    <th scope="row" className="p-4 align-top text-xs font-medium text-muted"><Term>{"Included usage & limits"}</Term></th>
                     {columns.map(({ provider, plan }) => <td key={provider.id} className="p-4 align-top"><PlanAllowances plan={plan} /></td>)}
                   </tr>
                   <tr className="border-b border-border">
-                    <th scope="row" className="p-4 align-top text-xs font-medium text-muted">Beyond allowances</th>
+                    <th scope="row" className="p-4 align-top text-xs font-medium text-muted"><Term>Beyond allowances</Term></th>
                     {columns.map(({ provider, plan }) => <td key={provider.id} className="p-4 align-top text-xs text-muted">{plan.beyond}</td>)}
                   </tr>
                   <tr>
-                    <th scope="row" className="p-4 align-top text-xs font-medium text-muted">Scope &amp; source</th>
+                    <th scope="row" className="p-4 align-top text-xs font-medium text-muted"><Term>{"Scope & source"}</Term></th>
                     {columns.map(({ provider, profile }) => (
                       <td key={provider.id} className="p-4 align-top text-xs text-muted">
                         <p className="mb-2 font-medium text-text">{profile.scope}</p>

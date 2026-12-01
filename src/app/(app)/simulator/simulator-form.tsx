@@ -1,5 +1,6 @@
 "use client";
 
+import { Term } from "@/components/term-info";
 import { type ReactNode, useState } from "react";
 import { Card, CardBody, CardHeader, Input, Label, Select } from "@/components/ui";
 import { CATALOG } from "@/lib/engine/simulate/catalog";
@@ -23,11 +24,11 @@ import {
  * the same row line up even when a neighbour's label wraps or only one of them has a hint.
  * The parent grid must have no row gap; the field's bottom padding spaces the rows.
  */
-function Field({ id, label, hint, children }: { id: string; label: ReactNode; hint?: string; children: ReactNode }) {
+function Field({ id, label, term, hint, children }: { id: string; label: ReactNode; term?: string; hint?: string; children: ReactNode }) {
   return (
     <div className="row-span-3 grid min-w-0 grid-rows-subgrid pb-3">
       <div className="self-end">
-        <Label htmlFor={id}>{label}</Label>
+        <Label htmlFor={id} term={term}>{label}</Label>
       </div>
       {children}
       {hint ? (
@@ -69,6 +70,7 @@ function NumberInput({ id, label, unit, hint, step, min, max, value, placeholder
     <Field
       id={id}
       hint={hint}
+      term={unit === "q/s" ? "Queries per second" : label}
       label={
         <>
           {label}
@@ -330,7 +332,7 @@ export function SimulatorForm({
               <FieldInput key={f.name} field={f} inputs={inputs} onChange={onChange} />
             ))}
             <p className="col-span-2 mt-2 mb-3 text-xs text-muted">
-              Planning capacity per compute size, in queries/sec. Supabase doesn&apos;t publish these figures; they&apos;re rules of thumb you can tune to your own queries.
+              <Term>Planning capacity</Term> per compute size, in queries/sec. Supabase doesn&apos;t publish these figures; they&apos;re rules of thumb you can tune to your own queries.
             </p>
             {capacitySizes.map((size) => (
               <NumberInput
