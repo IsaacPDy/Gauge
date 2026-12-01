@@ -42,16 +42,15 @@ const CONNECTION_PATCH_KEYS = [
   "consecutive_failures",
   "disconnected_at",
   "auth_method",
-  "granted_scopes",
   "last_manual_sync_at",
 ] as const;
 
 type ConnectionPatch = Partial<Pick<Row<"provider_connections">, (typeof CONNECTION_PATCH_KEYS)[number]>>;
 
-export async function patchConnection(s: WorkspaceScope, id: string, patch: ConnectionPatch, database: Pick<Db, "update"> = db): Promise<void> {
+export async function patchConnection(s: WorkspaceScope, id: string, patch: ConnectionPatch): Promise<void> {
   const values = pick(patch, CONNECTION_PATCH_KEYS);
   if (!Object.keys(values).length) return;
-  await database
+  await db
     .update(provider_connections)
     .set(values)
     .where(and(eq(provider_connections.id, id), eq(provider_connections.workspace_id, s.workspaceId)));

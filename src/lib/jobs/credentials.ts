@@ -1,8 +1,9 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, type Db } from "../../db/client";
 import { dbErrorMessage } from "../../db/errors";
-import { insertConnection, patchConnection } from "../../db/repos/inventory";
-import { provider_credentials } from "../../db/schema";
+import { insertConnection } from "../../db/repos/inventory";
+import { provider_connections, provider_credentials } from "../../db/schema";
+import type { WorkspaceScope } from "../../db/scope";
 import { decryptSecret, encryptSecret } from "../crypto";
 import { refreshTokens } from "../providers/supabase/oauth";
 import { type Credentials, ProviderError } from "../providers/types";
@@ -44,14 +45,29 @@ export function createCredentialConnection(
   });
 }
 
-export function replaceConnectionCredentials(
-  scope: Parameters<typeof patchConnection>[0],
-  connection: { id: string; workspace_id: string },
-  patch: Parameters<typeof patchConnection>[2],
-  credentials: Credentials,
+export function replaceConnectionToken(
+  scope: WorkspaceScope,
+  connectionId: string,
+  credentials: Extract<Credentials, { kind: "token" }>,
+  grantedScopes: string[],
 ) {
   return db.transaction(async (tx) => {
-    await patchConnection(scope, connection.id, patch, tx);
+    const now = new Date().toISOString();
+    const [connection] = await tx
+      .update(provider_connections)
+      .set({
+        auth_method: "token",
+        granted_scopes: grantedScopes,
+        status: "syncing",
+        status_detail: null,
+        status_changed_at: now,
+        next_sync_at: now,
+        consecutive_failures: 0,
+        disconnected_at: null,
+      })
+      .where(and(eq(provider_connections.id, connectionId), eq(provider_connections.workspace_id, scope.workspaceId)))
+      .returning({ id: provider_connections.id, workspace_id: provider_connections.workspace_id });
+    if (!connection) throw new Error("Connection not found");
     await saveCredentials(connection, credentials, tx);
   });
 }
