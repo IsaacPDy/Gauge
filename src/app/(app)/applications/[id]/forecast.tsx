@@ -1,3 +1,4 @@
+import { Term } from "@/components/term-info";
 import Link from "next/link";
 import Form from "next/form";
 import { listFutureCosts } from "@/db/repos/alerts";
@@ -77,7 +78,7 @@ export async function ApplicationForecast({ scope, view, inv, usage, rows, now, 
       ) : null}
       {projections.length ? projections.map((projection) => (
         <Card key={projection.metric.key}>
-          <CardHeader title={projection.metric.name} description={PROVIDER_NAMES[projection.metric.provider] ?? projection.metric.provider} />
+          <CardHeader title={<Term description={projection.metric.description}>{projection.metric.name}</Term>} description={PROVIDER_NAMES[projection.metric.provider] ?? projection.metric.provider} />
           <div className="divide-y divide-border">
             {projection.resources.map((item) => {
               const row = view.metrics.find((row) => row.metric.key === projection.metric.key && row.resource.id === item.resourceId);

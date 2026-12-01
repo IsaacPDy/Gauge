@@ -1,3 +1,4 @@
+import { Term, TermInfo } from "@/components/term-info";
 import { SubmitButton } from "@/components/form-controls";
 import { CATEGORY_LABEL } from "@/components/status";
 import { Card, CardBody, CardHeader, Checkbox, Flash, Input, PageHeader, Select } from "@/components/ui";
@@ -46,10 +47,13 @@ export default async function AlertRulesPage({ searchParams }: PageProps<"/alert
           <Card key={r.id}>
             <CardHeader
               title={
-                <label className="flex items-center gap-2">
-                  <Checkbox name={`${r.category}.enabled`} defaultChecked={r.enabled} />
-                  {CATEGORY_LABEL[r.category]}
-                </label>
+                <span className="flex items-center gap-1">
+                  <label className="flex items-center gap-2">
+                    <Checkbox name={`${r.category}.enabled`} defaultChecked={r.enabled} />
+                    {CATEGORY_LABEL[r.category]}
+                  </label>
+                  <TermInfo term={CATEGORY_LABEL[r.category]} />
+                </span>
               }
               description={DESCRIPTIONS[r.category]}
               actions={
@@ -65,7 +69,7 @@ export default async function AlertRulesPage({ searchParams }: PageProps<"/alert
             />
             {r.category === "quota_threshold" ? (
               <CardBody>
-                <p className="mb-2 text-xs text-muted">Thresholds (leave a percentage empty to remove a row)</p>
+                <p className="mb-2 text-xs text-muted"><Term>Thresholds</Term> (leave a percentage empty to remove a row)</p>
                 <div className="grid max-w-md gap-2">
                   {rows.map((t, i) => (
                     <div key={i} className="grid grid-cols-[6rem_1fr] items-center gap-2">

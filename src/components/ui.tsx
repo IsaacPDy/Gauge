@@ -1,12 +1,14 @@
 import clsx from "clsx";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
+import { termDescription } from "@/lib/term-descriptions";
+import { Term, TermInfo } from "./term-info";
 
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight text-text">{title}</h1>
+        <h1 className="text-xl font-semibold tracking-tight text-text"><Term>{title}</Term></h1>
         {description ? <p className="mt-1 max-w-3xl text-sm text-muted">{description}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -26,7 +28,7 @@ export function CardHeader({ title, description, actions }: { title: ReactNode; 
   return (
     <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
-        <h2 className="text-sm font-semibold text-text">{title}</h2>
+        <h2 className="text-sm font-semibold text-text"><Term>{title}</Term></h2>
         {description ? <p className="mt-0.5 text-xs text-muted">{description}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
@@ -104,9 +106,11 @@ export function Badge({ tone = "neutral", children, title, className }: { tone?:
   );
 }
 
-export function Label({ htmlFor, children, hint }: { htmlFor?: string; children: ReactNode; hint?: ReactNode }) {
-  return (
-    <label htmlFor={htmlFor} className="mb-1 block text-xs font-medium text-muted">
+export function Label({ htmlFor, children, hint, term }: { htmlFor?: string; children: ReactNode; hint?: ReactNode; term?: string }) {
+  const helpTerm = term ?? (typeof children === "string" ? children : undefined);
+  const hasHelp = helpTerm && termDescription(helpTerm);
+  const label = (
+    <label htmlFor={htmlFor} className={clsx("text-xs font-medium text-muted", !hasHelp && "mb-1 block")}>
       {children}
       {hint ? (
         <>
@@ -116,6 +120,12 @@ export function Label({ htmlFor, children, hint }: { htmlFor?: string; children:
       ) : null}
     </label>
   );
+  return hasHelp && helpTerm ? (
+    <div className="mb-1 flex items-center gap-1">
+      {label}
+      <TermInfo term={helpTerm} />
+    </div>
+  ) : label;
 }
 
 // Phone fields use 16px text: anything smaller makes iOS Safari zoom the page on focus.
@@ -159,19 +169,34 @@ export function EmptyState({ icon, title, children, action }: { icon?: ReactNode
 }
 
 export function StatCard({ label, value, hint, href }: { label: string; value: ReactNode; hint?: ReactNode; href?: string }) {
+  const labelClass = "text-xs font-medium text-muted";
+  const cardClass = "rounded-lg border border-border bg-surface p-4";
   const body = (
     <>
-      <p className="text-xs font-medium text-muted">{label}</p>
       <p className="num mt-1 text-2xl font-semibold tracking-tight text-text">{value}</p>
       {hint ? <div className="mt-1 text-xs text-muted">{hint}</div> : null}
     </>
   );
+  if (href && termDescription(label)) {
+    return (
+      <div className={clsx(cardClass, "relative transition-colors hover:border-border-strong [&_.term-info-button]:relative [&_.term-info-button]:z-10")}>
+        <p className={labelClass}><Term>{label}</Term></p>
+        <Link href={href} aria-label={label} className="block after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-accent">
+          {body}
+        </Link>
+      </div>
+    );
+  }
   return href ? (
-    <Link href={href} className="block rounded-lg border border-border bg-surface p-4 transition-colors hover:border-border-strong">
+    <Link href={href} className={clsx(cardClass, "block transition-colors hover:border-border-strong")}>
+      <p className={labelClass}>{label}</p>
       {body}
     </Link>
   ) : (
-    <div className="rounded-lg border border-border bg-surface p-4">{body}</div>
+    <div className={cardClass}>
+      <p className={labelClass}><Term>{label}</Term></p>
+      {body}
+    </div>
   );
 }
 
@@ -184,7 +209,7 @@ export function Table({ children, className }: { children: ReactNode; className?
 }
 
 export function Th({ children, className }: { children?: ReactNode; className?: string }) {
-  return <th className={clsx("border-b border-border px-4 py-2 text-xs font-medium whitespace-nowrap text-muted", className)}>{children}</th>;
+  return <th className={clsx("border-b border-border px-4 py-2 text-xs font-medium whitespace-nowrap text-muted", className)}><Term>{children}</Term></th>;
 }
 
 export function Td({ children, className, colSpan }: { children?: ReactNode; className?: string; colSpan?: number }) {
@@ -210,7 +235,7 @@ export function KeyValue({ items }: { items: [string, ReactNode][] }) {
     <dl className="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
       {items.map(([k, v]) => (
         <div key={k} className="flex justify-between gap-4 border-b border-border/60 py-1.5 sm:block sm:border-0 sm:py-0">
-          <dt className="text-xs text-muted">{k}</dt>
+          <dt className="text-xs text-muted"><Term>{k}</Term></dt>
           <dd className="text-right text-text sm:mt-0.5 sm:text-left">{v ?? "—"}</dd>
         </div>
       ))}

@@ -105,7 +105,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
                 </div>
               </div>
               <div className="max-w-xs">
-                <Label htmlFor="stale_after_hours" hint="(hours)">
+                <Label htmlFor="stale_after_hours" hint="(hours)" term="Treat data as stale after">
                   Treat data as stale after
                 </Label>
                 <Input id="stale_after_hours" name="stale_after_hours" type="number" min={1} max={720} defaultValue={workspace.stale_after_hours} />

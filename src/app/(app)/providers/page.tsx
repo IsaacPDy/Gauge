@@ -1,3 +1,4 @@
+import { Term } from "@/components/term-info";
 import { Cloud } from "lucide-react";
 import Link from "next/link";
 import { Card, EmptyState, Flash, LinkButton, PageHeader } from "@/components/ui";
@@ -57,7 +58,7 @@ export default async function ProvidersPage({ searchParams }: PageProps<"/provid
           {PROVIDER_CATEGORIES.map((category) => (
             <section key={category.id} className="mb-8" aria-labelledby={`category-${category.id}`}>
               <h3 id={`category-${category.id}`} className="mb-3 text-xs font-medium uppercase tracking-wide text-muted">
-                {category.name}
+                <Term>{category.name}</Term>
               </h3>
               <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {PROVIDER_CATALOG.filter((p) => p.category === category.id).map((p) => (

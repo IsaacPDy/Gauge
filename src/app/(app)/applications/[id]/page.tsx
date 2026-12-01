@@ -1,3 +1,4 @@
+import { Term, TermInfo } from "@/components/term-info";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PinApplication } from "@/components/application-shortcuts";
@@ -88,7 +89,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
 
       {tab === "usage" && chartRow && !selected ? (
         <Card className="mb-4">
-          <CardHeader title={`${chartRow.resource.name} · ${chartRow.metric.name}`} description="Last 30 days"
+          <CardHeader title={<>{chartRow.resource.name} · <Term description={chartRow.metric.description}>{chartRow.metric.name}</Term></>} description="Last 30 days"
             actions={<Link className="text-sm text-accent hover:underline" href={detailHref(chartRow)}>Inspect metric</Link>} />
           <CardBody>
             <MetricSummary row={chartRow} detailed />
@@ -119,9 +120,12 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
                     <p className="text-xs text-muted">{resource.resource_type} · {isMonitored(resource) ? "Monitored" : "Not monitored"}</p>
                     {rows.length ? <ul className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2">
                       {rows.map((row) => <li key={row.key} className="border-t border-border py-1">
-                        <Link href={detailHref(row)} scroll={false} className="flex min-h-9 items-center justify-between text-sm font-medium hover:underline">
-                          {row.metric.name}<span aria-hidden className="text-muted">›</span>
-                        </Link>
+                        <div className="flex items-center gap-1.5">
+                          <Link href={detailHref(row)} scroll={false} className="flex min-h-9 min-w-0 flex-1 items-center justify-between text-sm font-medium hover:underline">
+                            {row.metric.name}<span aria-hidden className="text-muted">›</span>
+                          </Link>
+                          <TermInfo term={row.metric.name} description={row.metric.description} />
+                        </div>
                         <MetricSummary row={row} detailed />
                       </li>)}
                     </ul> : <p className="mt-2 text-xs text-muted">No resource metrics available.</p>}

@@ -1,3 +1,4 @@
+import { Term, TermInfo } from "@/components/term-info";
 import Link from "next/link";
 import { SubmitButton } from "@/components/form-controls";
 import { SourceBadge, UsageBar } from "@/components/status";
@@ -98,7 +99,7 @@ export async function QuotaList({ searchParams, sharedOnly = false }: { searchPa
               <li key={`${s.metricKey}-${s.scopeIds.join()}`} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="text-sm font-medium">
-                    {s.metricName}: {formatValue(s.limit, s.unit)} <span className="font-normal text-muted">· {s.scopeLabel}</span>{" "}
+                    <Term>{s.metricName}</Term>: {formatValue(s.limit, s.unit)} <span className="font-normal text-muted">· {s.scopeLabel}</span>{" "}
                     <Badge>{s.plan} plan</Badge>
                   </p>
                   <p className="text-xs text-muted">
@@ -154,7 +155,7 @@ export async function QuotaList({ searchParams, sharedOnly = false }: { searchPa
                     <Td className="whitespace-nowrap">
                       <Link href={explorerHref(q.metricKey, scope)} className="font-medium hover:underline">
                         {q.metricName}
-                      </Link>
+                      </Link>{" "}<TermInfo term={q.metricName} description={q.metric?.description} />
                       {q.isDemo ? (
                         <Badge tone="demo" className="ml-1.5">
                           Demo
@@ -228,7 +229,7 @@ export async function QuotaList({ searchParams, sharedOnly = false }: { searchPa
               <tbody>
                 {unknown.map((u) => (
                   <tr key={`${u.metricKey}-${u.resourceId}`}>
-                    <Td className="font-medium">{u.metricName}</Td>
+                    <Td className="font-medium"><Term>{u.metricName}</Term></Td>
                     <Td className="text-muted">{u.resourceName}</Td>
                     <Td className="num text-right">{formatValue(u.value, u.unit)}</Td>
                     <Td className="text-right">

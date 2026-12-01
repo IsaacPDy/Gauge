@@ -1,3 +1,4 @@
+import { Term } from "@/components/term-info";
 import Link from "next/link";
 import { UsageBar } from "@/components/status";
 import { TimeAgo } from "@/components/time";
@@ -18,7 +19,8 @@ export function ApplicationSharedQuotas({ view, tabHref }: {
         const contributions = view.metrics.filter((row) => row.resource.account_id === quota.accountId && row.metric.key === quota.metricKey);
         const href = `/usage?${new URLSearchParams({ metric: quota.metricKey, scope: `a:${quota.accountId}` })}`;
         return <Card key={quota.id}>
-          <CardHeader title={quota.metricName} description={`${quota.scopeName} · Shared organization allowance`}
+          <CardHeader title={<Term description={quota.metric?.description}>{quota.metricName}</Term>}
+            description={<>{quota.scopeName} · <Term term="Shared organization quota">Shared organization allowance</Term></>}
             actions={<Link href={href} className="text-sm text-accent hover:underline">View organization</Link>} />
           <div className="space-y-2 px-4 py-3 text-sm">
             <p className="num"><strong>{formatValue(evaluation?.current, quota.unit)}</strong> of {formatValue(quota.limit, quota.unit)} organization usage</p>

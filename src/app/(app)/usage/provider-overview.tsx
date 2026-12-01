@@ -1,3 +1,4 @@
+import { Term } from "@/components/term-info";
 import Link from "next/link";
 import { type TrendPoint, UsageTrendChart } from "@/components/charts";
 import { SourceBadge, UsageBar } from "@/components/status";
@@ -124,7 +125,7 @@ export async function ProviderOverview({
         {items.map((s) => (
           <Card key={s.m.key}>
             <CardHeader
-              title={s.m.name}
+              title={<Term description={s.m.description}>{s.m.name}</Term>}
               description={s.usesOrg ? "Reported for the whole organization, not per project." : s.m.description}
               actions={
                 <>

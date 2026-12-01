@@ -1,3 +1,4 @@
+import { Term } from "@/components/term-info";
 import { PROVIDER_PLANS, type ProviderPlan } from "@/lib/providers/plans";
 
 export function PlanAllowances({ plan }: { plan: ProviderPlan }) {
@@ -5,7 +6,7 @@ export function PlanAllowances({ plan }: { plan: ProviderPlan }) {
     <dl className="space-y-1.5 text-xs">
       {plan.limits.map(([label, value]) => (
         <div key={label}>
-          <dt className="text-muted">{label}</dt>
+          <dt className="text-muted"><Term>{label}</Term></dt>
           <dd className="font-medium text-text">{value}</dd>
         </div>
       ))}
@@ -29,9 +30,9 @@ export function ProviderPlanDetails({ provider, expanded = false }: { provider: 
           <section key={plan.id} className="rounded-md border border-border bg-surface-2 p-3">
             <h4 className="text-sm font-semibold">{plan.name}</h4>
             <p className="mt-1 text-sm font-medium text-accent">{plan.price}</p>
-            <p className="mt-3 mb-2 text-xs font-semibold">Included usage &amp; limits</p>
+            <p className="mt-3 mb-2 text-xs font-semibold"><Term>{"Included usage & limits"}</Term></p>
             <PlanAllowances plan={plan} />
-            <p className="mt-3 text-xs text-muted"><span className="font-medium text-text">Beyond allowances: </span>{plan.beyond}</p>
+            <p className="mt-3 text-xs text-muted"><span className="font-medium text-text"><Term>Beyond allowances</Term>: </span>{plan.beyond}</p>
           </section>
         ))}
       </div>
