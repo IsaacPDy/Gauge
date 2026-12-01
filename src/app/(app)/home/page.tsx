@@ -61,12 +61,6 @@ export default async function HomePage({ searchParams }: PageProps<"/home">) {
     );
   }
 
-  const quotas = await loadQuotaViews(scope, inv);
-  const [openAlerts, costs] = await Promise.all([
-    listAlerts(scope, { statuses: ["open", "acknowledged"], limit: 200 }),
-    listFutureCosts(scope, now.toISOString()),
-  ]);
-
   const active = inv.connections.filter((c) => c.status !== "disconnected");
   const health = active.map((c) => ({
     c,
@@ -78,16 +72,6 @@ export default async function HomePage({ searchParams }: PageProps<"/home">) {
   }));
   const unhealthy = health.filter((x) => x.h.state === "failing" || x.h.state === "stale");
   const monitored = inv.resources.filter((r) => r.is_monitored && r.status === "active");
-  const alerts = openAlerts ?? [];
-  const critical = alerts.filter((a) => a.severity === "critical" || a.severity === "limit_reached").length;
-
-  const reported = totalsByCurrency((costs ?? []).filter((c) => c.kind === "reported").map((c) => ({ amount: Number(c.amount), currency: c.currency })));
-  const projected = totalsByCurrency((costs ?? []).filter((c) => c.kind === "projected").map((c) => ({ amount: Number(c.amount), currency: c.currency })));
-  const { display } = await getDisplay();
-  const money = (t: Record<string, number>) => Object.entries(t).map(([cur, v]) => formatCost(v, cur, display)).join(" + ");
-
-  const risks = quotas.filter(isAtRisk).sort((a, b) => riskScore(b) - riskScore(a)).slice(0, 8);
-
   // Usage section: a selectable trend summed across monitored resources of one provider.
   const trendChoices = [...new Set(monitored.map((r) => r.provider))].flatMap(
     (p) => getAdapter(p)?.metrics.filter((m) => m.supported && m.scopeLevel === "resource") ?? [],
@@ -95,7 +79,22 @@ export default async function HomePage({ searchParams }: PageProps<"/home">) {
   const trendMetric = getMetric(typeof sp.trend === "string" ? sp.trend : "") ?? trendChoices.find((m) => m.aggregation === "incremental") ?? trendChoices[0];
   const trendScope = trendMetric ? monitored.filter((r) => r.provider === trendMetric.provider).map((r) => r.id) : [];
   const from = new Date(startOfUtcDay(now).getTime() - 29 * DAY_MS);
-  const trendRows = trendMetric && trendScope.length ? await loadSamples(scope, { metricKeys: [trendMetric.key], resourceIds: trendScope, from }) : [];
+  const [quotas, openAlerts, costs, { display }, trendRows] = await Promise.all([
+    loadQuotaViews(scope, inv),
+    listAlerts(scope, { statuses: ["open", "acknowledged"], limit: 200 }),
+    listFutureCosts(scope, now.toISOString()),
+    getDisplay(),
+    trendMetric && trendScope.length ? loadSamples(scope, { metricKeys: [trendMetric.key], resourceIds: trendScope, from }) : [],
+  ]);
+
+  const alerts = openAlerts ?? [];
+  const critical = alerts.filter((a) => a.severity === "critical" || a.severity === "limit_reached").length;
+
+  const reported = totalsByCurrency((costs ?? []).filter((c) => c.kind === "reported").map((c) => ({ amount: Number(c.amount), currency: c.currency })));
+  const projected = totalsByCurrency((costs ?? []).filter((c) => c.kind === "projected").map((c) => ({ amount: Number(c.amount), currency: c.currency })));
+  const money = (t: Record<string, number>) => Object.entries(t).map(([cur, v]) => formatCost(v, cur, display)).join(" + ");
+
+  const risks = quotas.filter(isAtRisk).sort((a, b) => riskScore(b) - riskScore(a)).slice(0, 8);
   const today = new Date().toISOString().slice(0, 10);
   // Today's daily total is still accumulating; showing it would look like a sudden drop.
   const trend = trendMetric

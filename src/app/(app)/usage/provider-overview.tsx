@@ -2,7 +2,7 @@ import Link from "next/link";
 import { type TrendPoint, UsageTrendChart } from "@/components/charts";
 import { SourceBadge, UsageBar } from "@/components/status";
 import { Card, CardBody, CardHeader, EmptyState, LinkButton, Notice } from "@/components/ui";
-import { type Inventory, loadSamples, type QuotaView, seriesFor, toPoints } from "@/lib/data/views";
+import { type Inventory, loadOverviewSamples, type QuotaView, type ResourceRow, type SampleRow, seriesFor, toPoints } from "@/lib/data/views";
 import { forecast as runForecast } from "@/lib/engine/forecast";
 import { isStale } from "@/lib/engine/health";
 import { billingCycle, DAY_MS, dayKey, startOfUtcDay } from "@/lib/engine/time";
@@ -11,35 +11,30 @@ import type { MetricDefinition } from "@/lib/types";
 import { formatPercent, formatValue } from "@/lib/units";
 
 interface Ctx {
-  inv: Inventory;
   quotas: QuotaView[];
-  workspaceId: Parameters<typeof loadSamples>[0];
   staleAfterHours: number;
-  scope: string;
   range: number;
   now: Date;
 }
 
-/** One provider metric measured at the chosen scope. Account-level metrics always use the scope's organization. */
-async function summarize(m: MetricDefinition, ctx: Ctx) {
-  const { inv, quotas, now, range } = ctx;
-  const resource = ctx.scope.startsWith("r:") ? inv.resourceById.get(ctx.scope.slice(2)) : undefined;
-  const accountId = ctx.scope.startsWith("a:") ? ctx.scope.slice(2) : (resource?.account_id ?? "");
+/** Account-level metrics always use the scope's organization. */
+function summarize(
+  m: MetricDefinition,
+  { quotas, now, range, staleAfterHours }: Ctx,
+  { resource, accountId, resourceIds, cycle, from, anchor }: {
+    resource: ResourceRow | undefined;
+    accountId: string;
+    resourceIds: string[];
+    cycle: ReturnType<typeof billingCycle>;
+    from: Date;
+    anchor: number;
+  },
+  rows: SampleRow[],
+) {
   const useResource = !!resource && m.scopeLevel === "resource";
   const scopeType = useResource ? "resource" : "account";
-  const scopeId = useResource ? resource!.id : accountId;
-  const account = inv.accountById.get(accountId);
-  const cycle = billingCycle(now, account?.billing_cycle_anchor_day ?? 1);
-  const resources = useResource
-    ? [resource!]
-    : inv.resources.filter((r) => r.is_monitored && r.status === "active" && r.account_id === accountId && r.provider === m.provider);
-  const ids = m.scopeLevel === "account" ? [scopeId] : resources.map((r) => r.id);
-
-  const from = new Date(Math.min(startOfUtcDay(now).getTime() - (range - 1) * DAY_MS, cycle.start.getTime()));
-  const rows = await loadSamples(
-    ctx.workspaceId,
-    m.scopeLevel === "account" ? { metricKeys: [m.key], accountIds: [scopeId], from } : { metricKeys: [m.key], resourceIds: ids, from },
-  );
+  const scopeId = useResource ? resource.id : accountId;
+  const ids = m.scopeLevel === "account" ? (accountId ? [accountId] : []) : resourceIds;
   const daily = seriesFor(m, rows, ids, from, now);
   const usage = currentUsage(m.aggregation, toPoints(rows), cycle, ids);
 
@@ -52,7 +47,6 @@ async function summarize(m: MetricDefinition, ctx: Ctx) {
 
   // Incremental metrics are compared with the limit as cycle-to-date totals.
   const visibleFrom = dayKey(new Date(startOfUtcDay(now).getTime() - (range - 1) * DAY_MS));
-  const anchor = account?.billing_cycle_anchor_day ?? 1;
   let running = 0;
   let runningCycle = "";
   const trend: TrendPoint[] = daily.map((d) => {
@@ -80,7 +74,7 @@ async function summarize(m: MetricDefinition, ctx: Ctx) {
     percent,
     fc,
     effective,
-    stale: isStale(usage.asOf, now, ctx.staleAfterHours),
+    stale: isStale(usage.asOf, now, staleAfterHours),
     usesOrg: !!resource && m.scopeLevel === "account",
   };
 }
@@ -89,13 +83,40 @@ async function summarize(m: MetricDefinition, ctx: Ctx) {
 export async function ProviderOverview({
   metrics,
   providerName,
+  provider,
+  inv,
+  workspaceScope,
+  scope,
   isDemo,
   detailHref,
   ...ctx
-}: Ctx & { metrics: MetricDefinition[]; providerName: string; isDemo: boolean; detailHref: (metricKey: string) => string }) {
+}: Ctx & {
+  inv: Inventory;
+  workspaceScope: Parameters<typeof loadOverviewSamples>[0];
+  scope: string;
+  metrics: MetricDefinition[];
+  providerName: string;
+  provider: string;
+  isDemo: boolean;
+  detailHref: (metricKey: string) => string;
+}) {
   const supported = metrics.filter((m) => m.supported);
   const unsupported = metrics.filter((m) => !m.supported);
-  const items = await Promise.all(supported.map((m) => summarize(m, ctx)));
+  const { now, range } = ctx;
+  const resource = scope.startsWith("r:") ? inv.resourceById.get(scope.slice(2)) : undefined;
+  const accountId = scope.startsWith("a:") ? scope.slice(2) : (resource?.account_id ?? "");
+  const account = inv.accountById.get(accountId);
+  const anchor = account?.billing_cycle_anchor_day ?? 1;
+  const cycle = billingCycle(now, anchor);
+  const resourceIds = resource
+    ? [resource.id]
+    : inv.resources
+        .filter((r) => r.is_monitored && r.status === "active" && r.account_id === accountId && r.provider === provider)
+        .map((r) => r.id);
+  const from = new Date(Math.min(startOfUtcDay(now).getTime() - (range - 1) * DAY_MS, cycle.start.getTime()));
+  const samples = await loadOverviewSamples(workspaceScope, { from, accountId, resourceIds, metrics: supported });
+  const selection = { resource, accountId, resourceIds, cycle, from, anchor };
+  const items = supported.map((m) => summarize(m, ctx, selection, samples.get(m.key) ?? []));
 
   return (
     <div className="space-y-6">

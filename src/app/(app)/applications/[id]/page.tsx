@@ -9,7 +9,7 @@ import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Flash, Input, La
 import { suggestForApplication } from "@/lib/data/detect";
 import { suggestedResourceLimits, type SuggestedLimit } from "@/lib/data/suggestions";
 import { planOptions, projectApplication } from "@/lib/data/app-projection";
-import { isSyncing, loadInventory, loadQuotaViews, loadResourceUsage, loadSamples, seriesFor } from "@/lib/data/views";
+import { isSyncing, loadInventory, loadQuotaViews, loadResourceUsageSamples, resourceUsageFromSamples, seriesFor } from "@/lib/data/views";
 import { DAY_MS, startOfUtcDay } from "@/lib/engine/time";
 import { getAdapter, getMetric, PROVIDER_NAMES } from "@/lib/providers/registry";
 import { listAlerts } from "@/db/repos/alerts";
@@ -51,22 +51,14 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const app = inv.applications.find((a) => a.id === id);
   if (!app) notFound();
 
-  const quotas = await loadQuotaViews(scope, inv);
   const resources = inv.resources.filter((r) => inv.appByResource.get(r.id)?.id === app.id);
   const ids = new Set(resources.map((r) => r.id));
   const accountIds = new Set(resources.map((r) => r.account_id).filter(Boolean) as string[]);
   const connections = [...new Set(resources.map((r) => r.connection_id))].map((cid) => inv.connectionById.get(cid)!).filter(Boolean);
-  const resourceQuotas = quotas.filter((q) => q.evaluation?.isEffective && q.resourceId && ids.has(q.resourceId));
-  const sharedQuotas = quotas.filter((q) => q.evaluation?.isEffective && q.accountId && accountIds.has(q.accountId));
   const candidates = inv.resources.filter((r) => !ids.has(r.id) && r.status === "active");
   const suggested = suggestForApplication(
     app.name,
     candidates.filter((r) => !inv.appByResource.has(r.id)).map((r) => ({ id: r.id, name: r.name, provider: r.provider })),
-  );
-
-  const alerts = await listAlerts(scope, { statuses: ["open", "acknowledged", "muted"], limit: 200 });
-  const appAlerts = (alerts ?? []).filter(
-    (a) => a.application_id === app.id || (a.resource_id && ids.has(a.resource_id)) || (a.category === "integration_health" && connections.some((c) => c.id === a.connection_id)),
   );
 
   // Projected consumption for every resource-level metric of this app's monitored resources.
@@ -76,14 +68,24 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   );
   const now = new Date();
   const from = new Date(startOfUtcDay(now).getTime() - 29 * DAY_MS);
-  const rows = monitored.length ? await loadSamples(scope, { metricKeys: metricChoices.map((m) => m.key), resourceIds: monitored.map((r) => r.id), from }) : [];
+  const [quotas, alerts, samples] = await Promise.all([
+    loadQuotaViews(scope, inv),
+    listAlerts(scope, { statuses: ["open", "acknowledged", "muted"], limit: 200 }),
+    loadResourceUsageSamples(scope, monitored.map((r) => r.id), now),
+  ]);
+  const resourceQuotas = quotas.filter((q) => q.evaluation?.isEffective && q.resourceId && ids.has(q.resourceId));
+  const sharedQuotas = quotas.filter((q) => q.evaluation?.isEffective && q.accountId && accountIds.has(q.accountId));
+  const appAlerts = (alerts ?? []).filter(
+    (a) => a.application_id === app.id || (a.resource_id && ids.has(a.resource_id)) || (a.category === "integration_health" && connections.some((c) => c.id === a.connection_id)),
+  );
+  const rows = samples.filter((row) => Date.parse(row.bucket_start) >= from.getTime());
   const monthsParam = Math.trunc(Number(typeof sp.months === "string" ? sp.months : ""));
   const horizon = Number.isFinite(monthsParam) && monthsParam >= 1 ? Math.min(monthsParam, MAX_PROJECTION_MONTHS) : 6;
   const shownQuotas = resourceQuotas;
 
   // Documented plan allowances nobody has confirmed yet, measured against current usage so a resource
   // nearing its plan limit shows up before a limit is set. They raise no alerts until confirmed.
-  const usage = await loadResourceUsage(scope, inv, monitored.map((r) => r.id), now);
+  const usage = resourceUsageFromSamples(inv, samples, now);
   const suggestions = suggestedResourceLimits({
     resources: monitored,
     accounts: inv.accounts,

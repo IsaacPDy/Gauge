@@ -1,5 +1,7 @@
 import { ExternalLink, Gauge } from "lucide-react";
 import Link from "next/link";
+import { Suspense } from "react";
+import type { WorkspaceScope } from "@/db/scope";
 import { BreakdownChart, type TrendPoint, UsageTrendChart } from "@/components/charts";
 import { SubmitButton } from "@/components/form-controls";
 import { SourceBadge, UsageBar } from "@/components/status";
@@ -54,9 +56,7 @@ function scopeOptions(inv: Inventory, metric: MetricDefinition) {
 export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
   const sp = await searchParams;
   const { scope: wsScope, workspace } = await getSession();
-  const { display } = await getDisplay();
   const inv = await loadInventory(wsScope);
-  const quotas = await loadQuotaViews(wsScope, inv);
   const monitored = inv.resources.filter((r) => r.is_monitored && r.status === "active");
 
   if (monitored.length === 0) {
@@ -72,6 +72,7 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
     );
   }
 
+  const quotas = await loadQuotaViews(wsScope, inv);
   const providers = [...new Set(monitored.map((r) => r.provider))];
   const metricOptions = providers.flatMap((p) => getAdapter(p)?.metrics ?? []);
   const topRisk = quotas.filter((q) => q.evaluation?.isEffective && q.evaluation.current !== null).sort((a, b) => riskScore(b) - riskScore(a))[0];
@@ -157,19 +158,22 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
         <Flash ok={sp.ok} error={sp.error} />
         {picker}
         {scope ? (
-          <ProviderOverview
-            metrics={providerMetrics}
-            providerName={PROVIDER_NAMES[provider] ?? provider}
-            isDemo={conn?.provider === "demo"}
-            inv={inv}
-            quotas={quotas}
-            workspaceId={wsScope}
-            staleAfterHours={workspace.stale_after_hours}
-            scope={scope}
-            range={range}
-            now={new Date()}
-            detailHref={(key) => `/usage?${new URLSearchParams({ metric: key, scope, range: String(range) })}`}
-          />
+          <Suspense key={here} fallback={<UsageHistoryLoading />}>
+            <ProviderOverview
+              metrics={providerMetrics}
+              provider={provider}
+              providerName={PROVIDER_NAMES[provider] ?? provider}
+              isDemo={conn?.provider === "demo"}
+              inv={inv}
+              quotas={quotas}
+              workspaceScope={wsScope}
+              staleAfterHours={workspace.stale_after_hours}
+              scope={scope}
+              range={range}
+              now={new Date()}
+              detailHref={(key) => `/usage?${new URLSearchParams({ metric: key, scope, range: String(range) })}`}
+            />
+          </Suspense>
         ) : (
           <Notice tone="neutral">No monitored scope for this provider.</Notice>
         )}
@@ -197,6 +201,45 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
     );
   }
 
+  return (
+    <>
+      {header}
+      <Flash ok={sp.ok} error={sp.error} />
+      {picker}
+      <Suspense key={here} fallback={<UsageHistoryLoading />}>
+        <MetricDetails
+          wsScope={wsScope}
+          staleAfterHours={workspace.stale_after_hours}
+          inv={inv}
+          monitored={monitored}
+          quotas={quotas}
+          metric={metric}
+          scope={scope}
+          range={range}
+          here={here}
+        />
+      </Suspense>
+    </>
+  );
+}
+
+function UsageHistoryLoading() {
+  return <p role="status" className="rounded-lg border border-border bg-surface p-4 text-sm text-muted">Loading usage history…</p>;
+}
+
+async function MetricDetails({
+  wsScope, staleAfterHours, inv, monitored, quotas, metric, scope, range, here,
+}: {
+  wsScope: WorkspaceScope;
+  staleAfterHours: number;
+  inv: Inventory;
+  monitored: Inventory["resources"];
+  quotas: QuotaView[];
+  metric: MetricDefinition;
+  scope: string;
+  range: number;
+  here: string;
+}) {
   // ---- Resolve scope ----------------------------------------------------------
   const now = new Date();
   const scopeType = scope.startsWith("a:") ? "account" : "resource";
@@ -207,26 +250,26 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
   const anchor = account?.billing_cycle_anchor_day ?? 1;
   const cycle = billingCycle(now, anchor);
   const scopeResources =
-    scopeType === "resource" ? (resource ? [resource] : []) : monitored.filter((r) => r.account_id === scopeId && r.provider === metric!.provider);
+    scopeType === "resource" ? (resource ? [resource] : []) : monitored.filter((r) => r.account_id === scopeId && r.provider === metric.provider);
   const scopeIds = metric.scopeLevel === "account" ? [scopeId] : scopeResources.map((r) => r.id);
   const totalInAccount = scopeType === "account" ? inv.resources.filter((r) => r.account_id === scopeId && r.status === "active").length : 1;
 
   const from = new Date(Math.min(startOfUtcDay(now).getTime() - (range - 1) * DAY_MS, cycle.start.getTime()));
-  const rows = await loadSamples(
-    wsScope,
-    metric.scopeLevel === "account" ? { metricKeys: [metric.key], accountIds: [scopeId], from } : { metricKeys: [metric.key], resourceIds: scopeIds, from },
-  );
+  const [rows, { display }] = await Promise.all([
+    loadSamples(wsScope, metric.scopeLevel === "account" ? { metricKeys: [metric.key], accountIds: [scopeId], from } : { metricKeys: [metric.key], resourceIds: scopeIds, from }),
+    getDisplay(),
+  ]);
   const points = toPoints(rows);
   const daily = seriesFor(metric, rows, scopeIds, from, now);
 
   // ---- Quotas for this scope --------------------------------------------------
-  const sameScope = (q: QuotaView) => q.metricKey === metric!.key && (scopeType === "resource" ? q.resourceId === scopeId : q.accountId === scopeId);
+  const sameScope = (q: QuotaView) => q.metricKey === metric.key && (scopeType === "resource" ? q.resourceId === scopeId : q.accountId === scopeId);
   const scopeQuotas = quotas.filter(sameScope);
   const effective = scopeQuotas.find((q) => q.evaluation?.isEffective) ?? scopeQuotas.find((q) => q.source === "user") ?? scopeQuotas[0];
   const userQuota = scopeQuotas.find((q) => q.source === "user");
   const providerQuota = scopeQuotas.find((q) => q.source === "provider");
   const sharedQuota =
-    scopeType === "resource" ? quotas.find((q) => q.metricKey === metric!.key && q.accountId === resource?.account_id && q.evaluation?.isEffective) : undefined;
+    scopeType === "resource" ? quotas.find((q) => q.metricKey === metric.key && q.accountId === resource?.account_id && q.evaluation?.isEffective) : undefined;
 
   const usage = currentUsage(metric.aggregation, points, cycle, scopeIds);
   const limit = effective?.limit ?? null;
@@ -235,7 +278,7 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
   const fc: Forecast | null =
     effective?.evaluation?.forecast ??
     (current !== null ? runForecast({ aggregation: metric.aggregation, daily, current, cycle, now, limit }) : null);
-  const stale = isStale(usage.asOf, now, workspace.stale_after_hours);
+  const stale = isStale(usage.asOf, now, staleAfterHours);
   const isDemo = connection?.provider === "demo";
   const derivationBadge = isDemo ? "demo" : metric.derivation;
 
@@ -247,7 +290,7 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
   let runningCycle = "";
   const trend: TrendPoint[] = daily.map((d) => {
     let value = d.value;
-    if (metric!.aggregation === "incremental") {
+    if (metric.aggregation === "incremental") {
       const c = dayKey(billingCycle(new Date(`${d.day}T12:00:00Z`), anchor).start);
       if (c !== runningCycle) {
         running = 0;
@@ -286,13 +329,13 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
   const contributions =
     scopeType === "account" && metric.scopeLevel === "resource"
       ? scopeResources
-          .map((r) => ({ r, u: currentUsage(metric!.aggregation, points, cycle, [r.id]).value }))
+          .map((r) => ({ r, u: currentUsage(metric.aggregation, points, cycle, [r.id]).value }))
           .sort((a, b) => (b.u ?? -1) - (a.u ?? -1))
       : [];
 
   const allowance =
     !userQuota && account?.plan
-      ? getAdapter(metric.provider)?.planAllowances.find((a) => a.plan === account.plan && a.metricKey === metric!.key && a.scope === scopeType)
+      ? getAdapter(metric.provider)?.planAllowances.find((a) => a.plan === account.plan && a.metricKey === metric.key && a.scope === scopeType)
       : undefined;
   const isCycleMetric = metric.aggregation !== "gauge";
   const cycleDay = Math.floor((now.getTime() - cycle.start.getTime()) / DAY_MS) + 1;
@@ -300,10 +343,6 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
 
   return (
     <>
-      {header}
-      <Flash ok={sp.ok} error={sp.error} />
-      {picker}
-
       <div className="mb-3">
         <Link href={`/usage?${new URLSearchParams({ provider: metric.provider, scope, range: String(range) })}`} className="text-xs text-accent hover:underline">
           ← All {PROVIDER_NAMES[metric.provider]} metrics
@@ -398,7 +437,7 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
           hint={
             <>
               Provider data timestamp
-              {stale ? <span className="block text-warn">Older than your {workspace.stale_after_hours}h freshness threshold.</span> : null}
+              {stale ? <span className="block text-warn">Older than your {staleAfterHours}h freshness threshold.</span> : null}
               {effective?.evaluation?.cost?.status === "estimated" ? (
                 <span className="block">
                   Est. overage this cycle:{" "}
@@ -440,7 +479,7 @@ export default async function UsagePage({ searchParams }: PageProps<"/usage">) {
                 {[...dailyVisible].reverse().map((d) => (
                   <tr key={d.day}>
                     <Td>{d.day}</Td>
-                    <Td className="num text-right">{d.value === null ? "No data" : formatValue(d.value, metric!.unit)}</Td>
+                    <Td className="num text-right">{d.value === null ? "No data" : formatValue(d.value, metric.unit)}</Td>
                     <Td className="text-muted">{d.value === null ? "missing" : d.complete ? "complete" : "partial"}</Td>
                   </tr>
                 ))}

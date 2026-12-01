@@ -16,9 +16,11 @@ export const metadata = { title: "Applications" };
 export default async function ApplicationsPage({ searchParams }: PageProps<"/applications">) {
   const sp = await searchParams;
   const { scope } = await getSession();
-  const inv = await loadInventory(scope);
+  const [inv, openAlerts] = await Promise.all([
+    loadInventory(scope),
+    listAlerts(scope, { statuses: ["open"], limit: 1000 }),
+  ]);
   const quotas = await loadQuotaViews(scope, inv);
-  const openAlerts = await listAlerts(scope, { statuses: ["open"], limit: 1000 });
   const unassigned = inv.resources.filter((r) => r.status === "active" && !inv.appByResource.has(r.id));
   const detected = detectGroups(unassigned.map((r) => ({ id: r.id, name: r.name, provider: r.provider })));
 
