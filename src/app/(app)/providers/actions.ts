@@ -10,7 +10,7 @@ import * as applicationsRepo from "@/db/repos/applications";
 import * as inventory from "@/db/repos/inventory";
 import type { WorkspaceScope } from "@/db/scope";
 import { audit, countRecentAudits } from "@/lib/audit";
-import { createCredentialConnection, deleteCredentials, replaceConnectionCredentials, saveCredentials } from "@/lib/jobs/credentials";
+import { createCredentialConnection, deleteCredentials, replaceConnectionToken, saveCredentials } from "@/lib/jobs/credentials";
 import { recalculateWorkspace } from "@/lib/jobs/recalc";
 import { runConnectionSync } from "@/lib/jobs/sync";
 import { parseCredentialForm } from "@/lib/providers/credential-form";
@@ -174,17 +174,7 @@ export async function replaceToken(_: FormState, form: FormData): Promise<FormSt
       return { error: "Use credentials for the same provider account. Add a separate connection for a different account." };
     }
   }
-  const now = new Date().toISOString();
-  await replaceConnectionCredentials(scope, connection, {
-    auth_method: "token",
-    granted_scopes: grantedScopes,
-    status: "syncing",
-    status_detail: null,
-    status_changed_at: now,
-    next_sync_at: now,
-    consecutive_failures: 0,
-    disconnected_at: null,
-  }, credentials);
+  await replaceConnectionToken(scope, connection.id, credentials, grantedScopes);
   await audit({ workspaceId: workspace.id, actorId: user.id, action: "connection.credentials_rotated", targetType: "provider_connection", targetId: connection.id });
   syncInBackground(connection.id, workspace.id, "manual");
   redirect(withParams(`/providers/${connection.id}`, { ok: "Credentials replaced. Syncing now." }));
