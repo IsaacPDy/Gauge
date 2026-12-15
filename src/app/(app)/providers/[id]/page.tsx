@@ -1,3 +1,4 @@
+import { Term, TermInfo } from "@/components/term-info";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -410,7 +411,7 @@ export default async function ConnectionPage({ params, searchParams }: PageProps
               {declared
                 ? (Object.keys(CAPABILITY_LABELS) as (keyof Capabilities)[]).map((k) => (
                     <tr key={k}>
-                      <Td className="font-medium">{CAPABILITY_LABELS[k]}</Td>
+                      <Td className="font-medium"><Term>{CAPABILITY_LABELS[k]}</Term></Td>
                       <Td>
                         <CapabilityBadge level={declared[k].level} />
                       </Td>
@@ -434,7 +435,7 @@ export default async function ConnectionPage({ params, searchParams }: PageProps
                     <Td className="font-medium">
                       <Link href={`/usage?metric=${encodeURIComponent(m.key)}`} className="hover:underline">
                         {getMetric(m.key)?.name}
-                      </Link>
+                      </Link>{" "}<TermInfo term={m.name} description={m.description} />
                     </Td>
                     <Td>
                       {!m.supported ? (

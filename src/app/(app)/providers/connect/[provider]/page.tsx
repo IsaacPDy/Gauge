@@ -1,3 +1,4 @@
+import { Term } from "@/components/term-info";
 import { ExternalLink, KeyRound } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Card, CardBody, CardHeader, Notice, PageHeader } from "@/components/ui";
@@ -25,7 +26,7 @@ export default async function ConnectTokenPage({ params }: PageProps<"/providers
       />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title={`Create a ${info.tokenLabel.toLowerCase()}`} />
+          <CardHeader title={<>Create a <Term>{info.tokenLabel.toLowerCase()}</Term></>} />
           <CardBody className="space-y-4">
             <ol className="list-decimal space-y-2 pl-5 text-sm text-text">
               {info.steps.map((step) => (
@@ -53,7 +54,7 @@ export default async function ConnectTokenPage({ params }: PageProps<"/providers
                 <dl className="space-y-2 text-sm">
                   {limitations.map(([name, capability]) => (
                     <div key={name}>
-                      <dt className="font-medium">{CAPABILITY_LABELS[name as keyof typeof CAPABILITY_LABELS]}</dt>
+                      <dt className="font-medium"><Term>{CAPABILITY_LABELS[name as keyof typeof CAPABILITY_LABELS]}</Term></dt>
                       <dd className="text-muted">{capability.note}</dd>
                     </div>
                   ))}

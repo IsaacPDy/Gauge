@@ -207,6 +207,34 @@ export async function loadSamples(
   return querySamples(scope, opts);
 }
 
+/** Batch history by scope so resource samples never enter an account-level metric. */
+export async function loadOverviewSamples(
+  scope: WorkspaceScope,
+  { from, accountId, resourceIds, metrics }: {
+    from: Date;
+    accountId: string;
+    resourceIds: string[];
+    metrics: Pick<MetricDefinition, "key" | "scopeLevel">[];
+  },
+): Promise<Map<string, SampleRow[]>> {
+  const resourceKeys = metrics.filter((metric) => metric.scopeLevel === "resource").map((metric) => metric.key);
+  const accountKeys = metrics.filter((metric) => metric.scopeLevel === "account").map((metric) => metric.key);
+  const batches = await Promise.all([
+    resourceIds.length && resourceKeys.length ? loadSamples(scope, { from, resourceIds, metricKeys: resourceKeys }) : [],
+    accountId && accountKeys.length ? loadSamples(scope, { from, accountIds: [accountId], metricKeys: accountKeys }) : [],
+  ]);
+
+  const byMetric = new Map<string, SampleRow[]>();
+  for (const rows of batches) {
+    for (const row of rows) {
+      const group = byMetric.get(row.metric_key);
+      if (group) group.push(row);
+      else byMetric.set(row.metric_key, [row]);
+    }
+  }
+  return byMetric;
+}
+
 export function toPoints(rows: SampleRow[]): UsagePoint[] {
   return rows.map((s) => ({
     scopeId: (s.resource_id ?? s.account_id)!,
@@ -218,17 +246,19 @@ export function toPoints(rows: SampleRow[]): UsagePoint[] {
   }));
 }
 
-/** Current-cycle usage for every (metric, monitored resource) pair. */
-export async function loadResourceUsage(
-  scope: WorkspaceScope,
-  inv: Inventory,
-  resourceIds: string[],
-  now = new Date(),
-): Promise<Map<string, CurrentUsage & { metricKey: string; resourceId: string; source: string | null }>> {
-  const out = new Map<string, CurrentUsage & { metricKey: string; resourceId: string; source: string | null }>();
-  if (!resourceIds.length) return out;
+export function loadResourceUsageSamples(scope: WorkspaceScope, resourceIds: string[], now: Date): Promise<SampleRow[]> {
+  if (!resourceIds.length) return Promise.resolve([]);
   const from = new Date(startOfUtcDay(now).getTime() - 40 * DAY_MS);
-  const rows = await loadSamples(scope, { resourceIds, from });
+  return loadSamples(scope, { resourceIds, from });
+}
+
+export async function loadResourceUsage(scope: WorkspaceScope, inv: Inventory, resourceIds: string[], now = new Date()) {
+  return resourceUsageFromSamples(inv, await loadResourceUsageSamples(scope, resourceIds, now), now);
+}
+
+/** Current-cycle usage for every (metric, monitored resource) pair. */
+export function resourceUsageFromSamples(inv: Inventory, rows: SampleRow[], now: Date) {
+  const out = new Map<string, CurrentUsage & { metricKey: string; resourceId: string; source: string | null }>();
   const grouped = new Map<string, SampleRow[]>();
   for (const r of rows) {
     const key = `${r.metric_key}|${r.resource_id}`;

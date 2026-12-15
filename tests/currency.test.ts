@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { convertUsd, type Display, displayFor, formatCost, formatUsdAs, parseDisplayCurrency, USD_DISPLAY } from "@/lib/currency";
 import { formatPerUser } from "@/lib/engine/simulate/format";
-import { createRateSource, FALLBACK_PHP_PER_USD } from "@/lib/fx";
+import { createRateSource, FALLBACK_PHP_PER_USD, type CachedRate } from "@/lib/fx";
 
 const PESO: Display = { currency: "PHP", rate: 60 };
 
@@ -68,56 +68,66 @@ describe("formatPerUser in pesos", () => {
 });
 
 describe("createRateSource", () => {
-  const ok = (rate: number, date = "2026-10-27") => Promise.resolve(new Response(JSON.stringify({ amount: 1, base: "USD", date, rates: { PHP: rate } })));
-  const quiet = () => vi.spyOn(console, "warn").mockImplementation(() => {});
+  const rate = { rate: 63.5, date: "2026-10-27", live: true as const };
+  const fallback = { rate: FALLBACK_PHP_PER_USD, date: null, live: false };
+  const success = () => Promise.resolve(new Response(JSON.stringify({ date: rate.date, rates: { PHP: rate.rate } })));
 
-  it("returns the live rate and reuses it for six hours", async () => {
+  function setup(initial?: CachedRate, fetchRate = vi.fn(success)) {
+    let cached = initial;
     let now = 0;
-    const fetchImpl = vi.fn(() => ok(63.994));
-    const get = createRateSource(fetchImpl, () => now);
-    expect(await get()).toEqual({ rate: 63.994, date: "2026-10-27", live: true });
-    now = 5 * 60 * 60 * 1000;
-    await get();
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    now = 7 * 60 * 60 * 1000;
-    await get();
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const pending: (() => Promise<void>)[] = [];
+    const deps = {
+      read: vi.fn(async () => cached),
+      write: vi.fn(async (entry: CachedRate) => { cached = entry; }),
+      fetchRate,
+      clock: () => now,
+      schedule: (task: () => Promise<void>) => { pending.push(task); },
+    };
+    return {
+      deps,
+      get: createRateSource(deps),
+      advance: (minutes: number) => { now += minutes * 60 * 1000; },
+      runRefresh: async () => { await Promise.all(pending.splice(0).map((task) => task())); },
+    };
+  }
+
+  it("returns the fallback immediately and queues one background request for concurrent readers", async () => {
+    const { get, deps, runRefresh } = setup();
+    expect(await Promise.all([get(), get(), get()])).toEqual([fallback, fallback, fallback]);
+    expect(deps.fetchRate).not.toHaveBeenCalled();
+    await runRefresh();
+    expect(deps.fetchRate).toHaveBeenCalledTimes(1);
+    expect(await get()).toEqual(rate);
+    expect(await createRateSource(deps)()).toEqual(rate);
   });
 
-  it("shares one request between concurrent callers", async () => {
-    const fetchImpl = vi.fn(() => ok(64));
-    const get = createRateSource(fetchImpl, () => 0);
-    await Promise.all([get(), get(), get()]);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  it("serves a stale shared rate while refreshing and retains it on an outage", async () => {
+    const fetchRate = vi.fn(() => Promise.resolve(new Response("offline", { status: 503 })));
+    const { get, runRefresh, advance, deps } = setup({ rate, checkedAt: 0 }, fetchRate);
+    advance(359);
+    expect(await get()).toEqual(rate);
+    await runRefresh();
+    expect(fetchRate).not.toHaveBeenCalled();
+    advance(2);
+    expect(await get()).toEqual(rate);
+    expect(fetchRate).not.toHaveBeenCalled();
+    await runRefresh();
+    expect(fetchRate).toHaveBeenCalledTimes(1);
+    expect(deps.write).not.toHaveBeenCalled();
+    expect(await get()).toEqual(rate);
+    await runRefresh();
+    expect(fetchRate).toHaveBeenCalledTimes(1);
+    advance(11);
+    expect(await get()).toEqual(rate);
+    await runRefresh();
+    expect(fetchRate).toHaveBeenCalledTimes(2);
   });
 
-  it("falls back to the fixed rate when the source is unreachable, and retries after ten minutes", async () => {
-    quiet();
-    let now = 0;
-    const fetchImpl = vi.fn(() => Promise.reject(new Error("offline")));
-    const get = createRateSource(fetchImpl, () => now);
-    expect(await get()).toEqual({ rate: FALLBACK_PHP_PER_USD, date: null, live: false });
-    now = 9 * 60 * 1000;
-    await get();
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    now = 11 * 60 * 1000;
-    await get();
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-  });
-
-  it("keeps the last good rate when a later fetch fails", async () => {
-    quiet();
-    let now = 0;
-    const fetchImpl = vi.fn<() => Promise<Response>>().mockImplementationOnce(() => ok(63.5)).mockImplementation(() => Promise.resolve(new Response("nope", { status: 503 })));
-    const get = createRateSource(fetchImpl, () => now);
-    await get();
-    now = 7 * 60 * 60 * 1000;
-    expect(await get()).toEqual({ rate: 63.5, date: "2026-10-27", live: true });
-  });
-
-  it("rejects a malformed response", async () => {
-    quiet();
-    const get = createRateSource(() => Promise.resolve(new Response(JSON.stringify({ rates: { PHP: -1 } }))), () => 0);
-    expect((await get()).live).toBe(false);
+  it("does not store a malformed response", async () => {
+    const { get, deps, runRefresh } = setup(undefined, vi.fn(() => Promise.resolve(new Response(JSON.stringify({ rates: { PHP: -1 } })))));
+    expect(await get()).toEqual(fallback);
+    await runRefresh();
+    expect(deps.write).not.toHaveBeenCalled();
+    expect(await get()).toEqual(fallback);
   });
 });

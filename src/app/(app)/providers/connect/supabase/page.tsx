@@ -1,3 +1,4 @@
+import { Term } from "@/components/term-info";
 import { ExternalLink, KeyRound, ShieldCheck } from "lucide-react";
 import { Card, CardBody, CardHeader, Flash, LinkButton, Notice, PageHeader } from "@/components/ui";
 import { SUPABASE_SCOPES } from "@/lib/providers/supabase/adapter";
@@ -19,7 +20,7 @@ export default async function ConnectSupabasePage({ searchParams }: PageProps<"/
       <Flash error={sp.error} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title={<span className="flex items-center gap-1.5"><ShieldCheck className="size-4 text-ok" aria-hidden /> OAuth (recommended)</span>} description="Grant scoped, read-only access you can revoke from Supabase at any time." />
+          <CardHeader title={<span className="flex items-center gap-1.5"><ShieldCheck className="size-4 text-ok" aria-hidden /> <span><Term term="OAuth">OAuth (recommended)</Term></span></span>} description="Grant scoped, read-only access you can revoke from Supabase at any time." />
           <CardBody className="space-y-3">
             <p className="text-sm text-muted">Requested scopes:</p>
             <ul className="flex flex-wrap gap-1.5">
@@ -44,7 +45,7 @@ export default async function ConnectSupabasePage({ searchParams }: PageProps<"/
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title={<span className="flex items-center gap-1.5"><KeyRound className="size-4 text-muted" aria-hidden /> Personal access token</span>} description="Works without an OAuth app. Create one under Account → Access Tokens in Supabase." />
+          <CardHeader title={<span className="flex items-center gap-1.5"><KeyRound className="size-4 text-muted" aria-hidden /> <span><Term>Personal access token</Term></span></span>} description="Works without an OAuth app. Create one under Account → Access Tokens in Supabase." />
           <CardBody className="space-y-4">
             <Notice tone="warn">
               Supabase personal access tokens are not scoped: they carry your full account access. Limit Gauge only sends read

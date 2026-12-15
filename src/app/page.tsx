@@ -5,5 +5,5 @@ export const dynamic = "force-dynamic";
 
 export default async function Root() {
   const { data } = await auth.getSession();
-  redirect(data?.user ? "/home" : "/login");
+  redirect(data?.user ? "/applications" : "/login");
 }

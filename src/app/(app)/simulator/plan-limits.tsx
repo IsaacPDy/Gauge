@@ -1,5 +1,6 @@
 "use client";
 
+import { Term } from "@/components/term-info";
 import clsx from "clsx";
 import Link from "next/link";
 import { useCurrency } from "@/components/currency";
@@ -35,7 +36,7 @@ export function LimitBarRow({ bar, month }: { bar: LimitBar; month: number }) {
   return (
     <li className="flex flex-col gap-1">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-sm">
-        <span className="font-medium text-text">{bar.label}</span>
+        <span className="font-medium text-text"><Term>{bar.label}</Term></span>
         <span className="num text-xs text-muted">{usage}</span>
       </div>
       <div className="flex items-center gap-2">
