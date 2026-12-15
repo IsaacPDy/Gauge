@@ -1,7 +1,6 @@
 import { Term, TermInfo } from "@/components/term-info";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PinApplication } from "@/components/application-shortcuts";
 import { UsageTrendChart, type TrendPoint } from "@/components/charts";
 import { ConnectionStatusBadge, SeverityBadge } from "@/components/status";
 import { formatDate, TimeAgo } from "@/components/time";
@@ -62,7 +61,7 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
     <>
       <Link href="/applications" className="mb-2 inline-flex min-h-8 items-center text-sm text-muted hover:text-text">← My Applications</Link>
       <PageHeader title={app.name} description={<>{app.description ? <>{app.description} · </> : null}{view.monitoring}{view.oldest ? <> · <TimeAgo iso={view.oldest.toISOString()} prefix="Oldest usage " /></> : null}</>}
-        actions={<><PinApplication app={{ id: app.id, name: app.name }} workspaceId={workspace.id} /><ManageResources inv={inv} view={view} /></>} />
+        actions={<ManageResources inv={inv} view={view} />} />
       <Flash ok={sp.ok} error={sp.error} />
       <nav aria-label="Application sections" className="mb-4 flex overflow-x-auto border-b border-border">
         {tabs.map(([next, label]) => (
