@@ -1,12 +1,14 @@
 import { Boxes } from "lucide-react";
 import Link from "next/link";
 import Form from "next/form";
+import { LimitGaugePanel } from "@/components/limit-gauge-panel";
 import { MonitoringDialog } from "@/components/monitoring-dialog";
 import { SubmitButton } from "@/components/form-controls";
 import { TimeAgo } from "@/components/time";
 import { Button, Card, EmptyState, Flash, Input, Label, LinkButton, PageHeader, Select, Table, Td, Th } from "@/components/ui";
 import { loadApplicationViews, type ApplicationView } from "@/lib/data/application-views";
 import { detectGroups } from "@/lib/data/detect";
+import { loadGaugePanel } from "@/lib/data/gauges";
 import { PROVIDER_NAMES } from "@/lib/providers/registry";
 import { getSession } from "@/lib/session";
 import { createApplication } from "./actions";
@@ -37,7 +39,8 @@ const statuses = ["Monitoring", "Stale data", "Monitoring impaired", "Awaiting d
 export default async function ApplicationsPage({ searchParams }: PageProps<"/applications">) {
   const sp = await searchParams;
   const { scope, workspace } = await getSession();
-  const { inv, views } = await loadApplicationViews(scope, workspace.stale_after_hours);
+  const { inv, views, quotas, now } = await loadApplicationViews(scope, workspace.stale_after_hours);
+  const gaugePanel = await loadGaugePanel(scope, inv, quotas, now);
   const value = (key: string) => typeof sp[key] === "string" ? sp[key] : "";
   const query = value("q").trim();
   const provider = value("provider");
@@ -65,6 +68,11 @@ export default async function ApplicationsPage({ searchParams }: PageProps<"/app
         </MonitoringDialog>
       } />
       <Flash ok={sp.ok} error={sp.error} />
+      <LimitGaugePanel
+        data={gaugePanel}
+        className="mb-6"
+        description="The limits closest to running out across every application, with how each has moved over the last 30 days."
+      />
       <Form key={JSON.stringify([query, provider, status, sort, table])} className="mb-4 grid grid-cols-2 items-center gap-2 lg:grid-cols-[minmax(9rem,1fr)_minmax(7rem,auto)_minmax(8rem,auto)_minmax(7rem,auto)_auto]" action="/applications">
         <input type="hidden" name="view" value={table ? "table" : "grid"} />
         <Input aria-label="Search applications" placeholder="Search applications" name="q" defaultValue={query} className="col-span-2 lg:col-span-1" />

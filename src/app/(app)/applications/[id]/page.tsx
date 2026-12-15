@@ -2,10 +2,12 @@ import { Term, TermInfo } from "@/components/term-info";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { UsageTrendChart, type TrendPoint } from "@/components/charts";
+import { LimitGaugePanel } from "@/components/limit-gauge-panel";
 import { ConnectionStatusBadge, SeverityBadge } from "@/components/status";
 import { formatDate, TimeAgo } from "@/components/time";
 import { Card, CardBody, CardHeader, EmptyState, Flash, PageHeader } from "@/components/ui";
 import { isMonitored, loadApplicationViews, type ApplicationMetric } from "@/lib/data/application-views";
+import { loadGaugePanel } from "@/lib/data/gauges";
 import { suggestedResourceLimits } from "@/lib/data/suggestions";
 import { isSyncing, seriesFor } from "@/lib/data/views";
 import { DAY_MS, dayKey, startOfUtcDay } from "@/lib/engine/time";
@@ -55,6 +57,11 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
   const suggestions = tab === "overview" || selected ? suggestedResourceLimits({
     resources: monitored, accounts: inv.accounts, quotas, usage,
   }) : [];
+  // This app's own limits plus the organization-wide ones it shares.
+  const resourceIds = new Set(resources.map((r) => r.id));
+  const gaugePanel = tab === "overview"
+    ? await loadGaugePanel(scope, inv, [...quotas.filter((q) => q.resourceId && resourceIds.has(q.resourceId)), ...view.shared], now)
+    : null;
   const suggested = selected ? suggestions.find((item) => item.resourceId === selected.resource.id && item.metricKey === selected.metric.key) : undefined;
 
   return (
@@ -84,6 +91,23 @@ export default async function ApplicationPage({ params, searchParams }: PageProp
             </Link></p> : null;
           })}
         </div>
+      ) : null}
+
+      {gaugePanel ? (
+        <LimitGaugePanel
+          data={gaugePanel}
+          className="mb-4"
+          description="This application's limits closest to running out, including organization-wide limits it shares."
+          empty={
+            <>
+              None of this application&apos;s limits have usage yet.{" "}
+              <Link href="/usage/quotas" className="text-accent hover:underline">
+                Confirm plan allowances
+              </Link>{" "}
+              to see them here.
+            </>
+          }
+        />
       ) : null}
 
       {tab === "usage" && chartRow && !selected ? (

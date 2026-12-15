@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -330,6 +330,96 @@ export function UsageProjectionChart({
           </Bar>
         </BarChart>
       </ResponsiveContainer>
+    </div>
+  );
+}
+
+export interface LimitTrendSeries {
+  key: string;
+  label: string;
+  sublabel?: string;
+}
+
+/**
+ * Several limits on one "% of limit" scale, with a 100% line. The legend's checkboxes hide or
+ * show each line. Missing days are gaps, never zeros.
+ */
+export function LimitTrendChart({ data, series, height = 240 }: { data: Record<string, string | number | null>[]; series: LimitTrendSeries[]; height?: number }) {
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
+  const shown = series.slice(0, SERIES_COLORS.length).map((s, i) => ({ ...s, color: SERIES_COLORS[i] }));
+  const max = Math.max(100, ...data.flatMap((row) => shown.filter((s) => !hidden.has(s.key)).map((s) => Number(row[s.key] ?? 0))));
+  const top = Math.ceil(max / 25) * 25;
+  const ticks = Array.from({ length: top / 25 + 1 }, (_, i) => i * 25);
+  const pct = (v: number) => `${Math.round(v)}%`;
+  return (
+    <div>
+      <fieldset className="mb-2 flex flex-wrap gap-x-4 gap-y-1">
+        <legend className="sr-only">Limits shown</legend>
+        {shown.map((s) => (
+          <label key={s.key} className="flex min-h-8 cursor-pointer items-center gap-1.5 text-xs text-muted md:min-h-0">
+            <input
+              type="checkbox"
+              className="size-3.5"
+              style={{ accentColor: s.color }}
+              checked={!hidden.has(s.key)}
+              onChange={() =>
+                setHidden((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(s.key)) next.delete(s.key);
+                  else next.add(s.key);
+                  return next;
+                })
+              }
+            />
+            <span className="inline-block h-0.5 w-3 rounded-full" style={{ background: s.color }} aria-hidden />
+            <span className="text-text">{s.label}</span>
+            {s.sublabel ? <span className="text-faint">· {s.sublabel}</span> : null}
+          </label>
+        ))}
+      </fieldset>
+      <div style={{ height }} className="w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={data} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+            <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+            <XAxis dataKey="day" tickFormatter={shortDay} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--border)" }} minTickGap={24} />
+            <YAxis tickFormatter={pct} tick={axisTick} tickLine={false} axisLine={false} width={44} ticks={ticks} domain={[0, top]} />
+            <Tooltip
+              cursor={{ stroke: "var(--border-strong)", strokeWidth: 1 }}
+              content={({ active, payload, label }) => {
+                if (!active || !payload?.length) return null;
+                const row = payload[0].payload as Record<string, number | null>;
+                const rows: [string, string, string?][] = shown
+                  .filter((s) => !hidden.has(s.key))
+                  .map((s) => [s.sublabel ? `${s.label} · ${s.sublabel}` : s.label, row[s.key] === null || row[s.key] === undefined ? "No data" : pct(row[s.key]!), s.color]);
+                return <TooltipBox title={shortDay(String(label))} rows={rows} />;
+              }}
+            />
+            <ReferenceLine
+              y={100}
+              stroke="var(--crit)"
+              strokeDasharray="4 3"
+              strokeWidth={1.5}
+              label={{ value: "Limit", position: "insideTopRight", fontSize: 11, fill: "var(--crit)" }}
+            />
+            {shown.map((s) =>
+              hidden.has(s.key) ? null : (
+                <Line
+                  key={s.key}
+                  type="monotone"
+                  dataKey={s.key}
+                  name={s.label}
+                  stroke={s.color}
+                  strokeWidth={2}
+                  dot={false}
+                  activeDot={{ r: 4, stroke: "var(--surface)", strokeWidth: 2 }}
+                  connectNulls={false}
+                  isAnimationActive={false}
+                />
+              ),
+            )}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
     </div>
   );
 }
