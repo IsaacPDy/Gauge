@@ -1,36 +1,37 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #fafafa;
-  --surface: #ffffff;
-  --surface-2: #f4f4f4;
-  --border: #e5e5e5;
-  --border-strong: #d4d4d4;
-  --text: #0a0a0a;
-  --muted: #525252;
-  --faint: #8a8a8a;
-  /* Mono black: chrome is black and white; color only carries status. */
-  --accent: #0a0a0a;
-  --accent-hover: #262626;
-  --accent-fg: #ffffff;
-  --accent-soft: #f0f0f0;
-  --ok: #2f7a14;
-  --ok-soft: #ecf6e4;
-  --warn: #a35a00;
-  --warn-soft: #fdf1df;
-  --crit: #c0262d;
-  --crit-soft: #fdebec;
-  --info: #404040;
-  --info-soft: #f0f0f0;
-  --demo: #7440d8;
-  --demo-soft: #f1ebfd;
+  --bg: #e9e8e4;
+  --surface: #f2f1ee;
+  --surface-2: #e1e0dc;
+  --border: #d3d2cc;
+  --border-strong: #bdbbb4;
+  --text: #1f1e1c;
+  --muted: #57554f;
+  --faint: #8a8781;
+  /* Mono black: chrome is black and white; color only carries status.
+     Light mode avoids pure white and pure black (warm gray paper, soft black text) to cut glare. */
+  --accent: #262522;
+  --accent-hover: #3a3935;
+  --accent-fg: #f2f1ee;
+  --accent-soft: #dcdbd6;
+  --ok: #2b6e12;
+  --ok-soft: #dde8d2;
+  --warn: #965200;
+  --warn-soft: #f1e3c8;
+  --crit: #b3242a;
+  --crit-soft: #f2d9d7;
+  --info: #44423e;
+  --info-soft: #dddcd7;
+  --demo: #6a3bc8;
+  --demo-soft: #e5ddf3;
   /* Categorical chart palette, validated (lightness, chroma, CVD, contrast) against --surface */
   --chart-1: #2f5bea;
   --chart-2: #0e9f8e;
   --chart-3: #c4711c;
   --chart-4: #a64fd1;
   --chart-5: #c2415d;
-  --chart-grid: #ebebeb;
+  --chart-grid: #d9d8d3;
   color-scheme: light;
 }
 
