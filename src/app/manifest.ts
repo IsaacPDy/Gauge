@@ -8,8 +8,11 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Limit Gauge",
     short_name: "Limit Gauge",
     description: "Monitor cloud usage, quotas and projected overages across providers.",
+    id: "/",
     start_url: "/",
+    scope: "/",
     display: "standalone",
+    display_override: ["standalone"],
     background_color: "#000000",
     theme_color: "#000000",
     icons: [

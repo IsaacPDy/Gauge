@@ -6,6 +6,10 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: { default: "Limit Gauge", template: "%s · Limit Gauge" },
   description: "Monitor cloud usage, quotas and projected overages across providers.",
+  // Home-screen installs open full screen, without the browser toolbar. Next emits only the
+  // generic mobile-web-app-capable tag; iOS Safari still keys off the apple- prefixed one.
+  appleWebApp: { capable: true, title: "Limit Gauge", statusBarStyle: "default" },
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 const THEME_COLOR = { light: "#e9e8e4", dark: "#000000" } as const;
