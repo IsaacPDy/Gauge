@@ -22,7 +22,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2">
           Skip to content
         </a>
-        <SideNav alertCount={openAlerts} workspaceId={workspace.id} />
+        <SideNav alertCount={openAlerts} />
         <div className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur md:hidden">
           <div className="flex items-center justify-between px-4 py-3 md:py-4">
             <Link href="/applications" aria-label="Limit Gauge My Applications">
@@ -62,7 +62,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {children}
           </main>
         </div>
-        <MobileTabBar alertCount={openAlerts} email={user.email} workspace={workspace.name} workspaceId={workspace.id} />
+        <MobileTabBar alertCount={openAlerts} email={user.email} workspace={workspace.name} />
       </div>
     </CurrencyProvider>
   );

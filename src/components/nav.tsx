@@ -7,7 +7,6 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { BottomSheet } from "@/components/sheet";
 import { Logo } from "@/components/logo";
-import { ApplicationShortcuts } from "@/components/application-shortcuts";
 import { iconButtonClass } from "@/components/ui";
 
 const isActive = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
@@ -25,7 +24,7 @@ const ITEMS = [
 const navActive = (path: string, href: string) =>
   href === "/simulator" ? path === href : isActive(path, href);
 
-export function SideNav({ alertCount, workspaceId }: { alertCount: number; workspaceId: string }) {
+export function SideNav({ alertCount }: { alertCount: number }) {
   const path = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const CollapseIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
@@ -41,7 +40,6 @@ export function SideNav({ alertCount, workspaceId }: { alertCount: number; works
           const active = navActive(path, href);
           return (
             <div key={href}>
-              {href === "/settings" && !collapsed ? <ApplicationShortcuts workspaceId={workspaceId} /> : null}
               <Link
                 href={href}
                 aria-current={active ? "page" : undefined}
@@ -110,7 +108,7 @@ function TabLink({ href, label, icon: Icon, active, badge }: { href: string; lab
   );
 }
 
-export function MobileTabBar({ alertCount, email, workspace, workspaceId }: { alertCount: number; email: string; workspace: string; workspaceId: string }) {
+export function MobileTabBar({ alertCount, email, workspace }: { alertCount: number; email: string; workspace: string }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const moreActive = MORE.some((i) => navActive(path, i.href));
@@ -134,7 +132,6 @@ export function MobileTabBar({ alertCount, email, workspace, workspaceId }: { al
               </Link>
             </li>
           ))}
-          <li><ApplicationShortcuts workspaceId={workspaceId} /></li>
           <li>
             <form action="/auth/signout" method="post">
               <button type="submit" className="flex min-h-touch w-full items-center gap-3 px-3 text-sm font-medium text-crit active:bg-crit-soft">
