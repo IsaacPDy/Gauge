@@ -67,14 +67,14 @@ export function ProviderComparison({ connections }: { connections: readonly Conn
                   </tr>
                   <tr className="border-b border-border">
                     <th scope="row" className="p-4 align-top text-xs font-medium text-muted">Price (USD)</th>
-                    {columns.map(({ provider, plan }) => <td key={provider.id} className="p-4 align-top font-semibold text-accent">{plan.price}</td>)}
+                    {columns.map(({ provider, plan }) => <td key={provider.id} className="p-4 align-top text-xl font-semibold tracking-tight">{plan.price}</td>)}
                   </tr>
                   <tr className="border-b border-border">
-                    <th scope="row" className="p-4 align-top text-xs font-medium text-muted"><Term>{"Included usage & limits"}</Term></th>
+                    <th scope="row" className="p-4 align-top text-xs font-medium text-muted">Allowances &amp; usage rates</th>
                     {columns.map(({ provider, plan }) => <td key={provider.id} className="p-4 align-top"><PlanAllowances plan={plan} /></td>)}
                   </tr>
                   <tr className="border-b border-border">
-                    <th scope="row" className="p-4 align-top text-xs font-medium text-muted"><Term>Beyond allowances</Term></th>
+                    <th scope="row" className="p-4 align-top text-xs font-medium text-muted">Extra costs &amp; limits</th>
                     {columns.map(({ provider, plan }) => <td key={provider.id} className="p-4 align-top text-xs text-muted">{plan.beyond}</td>)}
                   </tr>
                   <tr>

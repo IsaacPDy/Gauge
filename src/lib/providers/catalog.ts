@@ -90,6 +90,7 @@ export const PROVIDER_CATALOG: CatalogEntry[] = [
     available: true,
     description: "SMS and voice usage and spend by category.",
   },
+  { id: "resend", name: "Resend", category: "messaging", available: false, description: "Transactional email, marketing contacts and sending plans." },
   {
     id: "sendgrid",
     name: "SendGrid",

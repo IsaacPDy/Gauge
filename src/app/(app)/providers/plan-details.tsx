@@ -1,13 +1,14 @@
-import { Term } from "@/components/term-info";
+import { Check } from "lucide-react";
 import { PROVIDER_PLANS, type ProviderPlan } from "@/lib/providers/plans";
 
 export function PlanAllowances({ plan }: { plan: ProviderPlan }) {
   return (
-    <dl className="space-y-1.5 text-xs">
-      {plan.limits.map(([label, value]) => (
-        <div key={label}>
-          <dt className="text-muted"><Term>{label}</Term></dt>
-          <dd className="font-medium text-text">{value}</dd>
+    <dl className="space-y-3 text-sm">
+      {plan.limits.map(([label, value, extra]) => (
+        <div key={label} className="relative pl-6">
+          <Check aria-hidden className="absolute left-0 top-1 size-3.5 text-accent" />
+          <dt className="text-xs text-muted">{label}</dt>
+          <dd className="font-medium leading-snug">{value}{extra && <span className="mt-0.5 block text-xs font-normal text-muted">{extra}</span>}</dd>
         </div>
       ))}
     </dl>
@@ -23,16 +24,22 @@ export function ProviderPlanDetails({ provider, expanded = false }: { provider: 
   if (!profile) return null;
   const body = (
     <div className={expanded ? "space-y-3" : "mt-3 space-y-3"}>
-      <p className="text-xs text-muted">{profile.scope} · Published reference plans</p>
-      <p className="text-xs text-muted">{profile.note}</p>
-      <div className={expanded ? "grid items-start gap-3 md:grid-cols-2 lg:grid-cols-3" : "space-y-3"}>
+      <p className="text-sm leading-relaxed text-muted"><strong className="text-text">{profile.scope}.</strong> {profile.note}</p>
+      <div className={expanded ? "grid gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]" : "space-y-3"}>
         {profile.plans.map((plan) => (
-          <section key={plan.id} className="rounded-md border border-border bg-surface-2 p-3">
-            <h4 className="text-sm font-semibold">{plan.name}</h4>
-            <p className="mt-1 text-sm font-medium text-accent">{plan.price}</p>
-            <p className="mt-3 mb-2 text-xs font-semibold"><Term>{"Included usage & limits"}</Term></p>
-            <PlanAllowances plan={plan} />
-            <p className="mt-3 text-xs text-muted"><span className="font-medium text-text"><Term>Beyond allowances</Term>: </span>{plan.beyond}</p>
+          <section key={plan.id} className="flex min-w-0 flex-col rounded-xl border border-border bg-surface-2">
+            <header className="border-b border-border p-5">
+              <h4 className="font-semibold">{plan.name}</h4>
+              <p className="mt-3 text-2xl font-semibold leading-tight tracking-tight">{plan.price}</p>
+            </header>
+            <div className="flex-1 p-5">
+              <h5 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">{plan.id === "usage" && provider === "twilio" ? "Usage rates" : "Included usage & limits"}</h5>
+              <PlanAllowances plan={plan} />
+            </div>
+            <div className="rounded-b-xl border-t border-border bg-surface p-5">
+              <h5 className="mb-1 text-sm font-semibold">Extra costs &amp; limits</h5>
+              <p className="text-sm leading-relaxed text-muted">{plan.beyond}</p>
+            </div>
           </section>
         ))}
       </div>

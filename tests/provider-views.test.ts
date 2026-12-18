@@ -35,14 +35,21 @@ describe("provider plan views", () => {
       const html = renderToStaticMarkup(createElement(ProviderPlanDetails, { provider: provider.id }));
       expect(html, provider.name).toContain("Plans, tiers &amp; limits");
       expect(html, provider.name).toContain("Official pricing");
-      expect(html, provider.name).toContain("2026-10-29");
+      expect(html, provider.name).toMatch(/<time dateTime="\d{4}-\d{2}-\d{2}"/);
       expect(html, provider.name).toContain("Included usage &amp; limits");
     }
+  });
+  it("lists transactional and marketing pricing for Resend before connecting", () => {
+    const html = renderToStaticMarkup(createElement(ProviderPlanDetails, { provider: "resend", expanded: true }));
+    expect(html).toContain("3,000/month, up to 100/day");
+    expect(html).toContain("$0.90 per additional 1,000 emails");
+    expect(html).toContain("5,000 contacts at the starting price");
+    expect(html).toContain('href="https://resend.com/pricing"');
   });
   it("shows plans side by side without a dropdown when expanded", () => {
     const html = renderToStaticMarkup(createElement(ProviderPlanDetails, { provider: "vercel", expanded: true }));
     expect(html).not.toContain("<details");
-    expect(html).toContain("lg:grid-cols-3");
+    expect(html).toContain("Enterprise");
     expect(html).toContain("Included usage &amp; limits");
   });
   it("compares all providers with independent tier controls and correct connection state", () => {
@@ -52,7 +59,7 @@ describe("provider plan views", () => {
     for (const provider of PROVIDER_CATALOG) expect(html).toContain(`Plan for ${provider.name}`);
     expect(html).toContain("Connected to 2 accounts");
     expect(html).toContain("Available");
-    expect(html).not.toContain("Coming soon");
+    expect(html).toContain("Coming soon");
     expect(html).toContain("100,000/day");
     expect(html).toContain("100 emails/day");
     expect(html).not.toContain("undefined");
