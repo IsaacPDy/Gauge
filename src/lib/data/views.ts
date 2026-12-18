@@ -62,8 +62,8 @@ export async function loadInventory(scope: WorkspaceScope): Promise<Inventory> {
   };
 }
 
-export function isSyncing(c: ConnectionRow, now = new Date()) {
-  return c.status === "syncing" || (c.locked_until !== null && Date.parse(c.locked_until) > now.getTime());
+export function isSyncing(c: Pick<ConnectionRow, "locked_until">, now = new Date()) {
+  return c.locked_until !== null && Date.parse(c.locked_until) > now.getTime();
 }
 
 export function providerLabel(c: ConnectionRow | undefined) {

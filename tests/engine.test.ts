@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { billingCycle, daysUntil } from "@/lib/engine/time";
 import { currentUsage, dailySeries, type UsagePoint } from "@/lib/engine/usage";
 import { dailyObservations, forecast } from "@/lib/engine/forecast";
@@ -372,7 +372,22 @@ describe("niceTicks", () => {
   });
 });
 
+vi.mock("server-only", () => ({}));
+
 describe("failure handling", () => {
+  it("releases manual retry while a failed first sync waits for its scheduled retry", async () => {
+    const { failurePlan } = await import("@/lib/jobs/sync");
+    const { ProviderError } = await import("@/lib/providers/types");
+    const { isSyncing } = await import("@/lib/data/views");
+    const now = new Date("2026-10-09T00:00:00Z");
+    const connection = { status: "syncing", consecutive_failures: 0, sync_interval_minutes: 360, locked_until: null };
+    expect(isSyncing(connection, now)).toBe(false);
+    const plan = failurePlan(connection, new ProviderError("network", "Temporary outage"), now);
+    expect(plan.status).toBe("error");
+    expect(plan.nextSyncAt?.getTime()).toBe(now.getTime() + 300_000);
+    expect(isSyncing({ locked_until: new Date(now.getTime() + 60_000).toISOString() }, now)).toBe(true);
+  });
+
   it("pauses on auth errors and backs off on transient ones", async () => {
     const { failurePlan } = await import("@/lib/jobs/sync");
     const { ProviderError } = await import("@/lib/providers/types");

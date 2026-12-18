@@ -171,7 +171,7 @@ export function failurePlan(
     case "network": {
       const backoff = Math.min(interval, 5 * 60_000 * 2 ** (failures - 1));
       const wait = Math.max(backoff, err.options.retryAfterMs ?? 0);
-      const status: ConnectionStatus = failures >= 3 ? "error" : conn.status === "syncing" ? "syncing" : conn.status === "connected" ? "connected" : "error";
+      const status: ConnectionStatus = failures < 3 && conn.status === "connected" ? "connected" : "error";
       return {
         status,
         detail: `${err.message} (attempt ${failures}; retrying automatically)`,
