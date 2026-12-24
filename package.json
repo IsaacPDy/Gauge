@@ -24,7 +24,7 @@
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.54.0",
-    "next": "16.4.3",
+    "next": "16.5.3",
     "nodemailer": "^10.2.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -47,5 +47,12 @@
   },
   "engines": {
     "node": ">=20.12"
+  },
+  "overrides": {
+    "better-auth": "^1.7.31",
+    "@better-auth/core": "^1.7.31",
+    "@better-auth/drizzle-adapter": "^1.7.31",
+    "zod": "$zod",
+    "domutils": "^4.0.3"
   }
 }
