@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
+import { PresenceReporter } from "@/components/presence-reporter";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 import "./globals.css";
 
@@ -35,7 +36,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const theme = await savedTheme();
   return (
     <html lang="en" data-theme={theme ?? undefined}>
-      <body className="min-h-dvh font-sans text-sm antialiased">{children}</body>
+      <body className="min-h-dvh font-sans text-sm antialiased"><PresenceReporter />{children}</body>
     </html>
   );
 }

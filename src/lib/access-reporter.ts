@@ -41,6 +41,9 @@ const validEmail = (v: string | null | undefined) => {
   return email && email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 };
 
+/** The random id presence-client.ts keeps in this browser. */
+const deviceId = (h: Pick<Headers, "get">) => h.get("cookie")?.match(/(?:^|;\s*)am_device=([0-9a-f-]{36})(?:;|$)/)?.[1] ?? null;
+
 export function buildEvent(event: AccessEvent, h: Pick<Headers, "get">) {
   return {
     id: crypto.randomUUID(),
@@ -57,6 +60,7 @@ export function buildEvent(event: AccessEvent, h: Pick<Headers, "get">) {
     latitude: coordinate(h.get("x-vercel-ip-latitude")),
     longitude: coordinate(h.get("x-vercel-ip-longitude")),
     userAgent: h.get("user-agent")?.slice(0, 512) ?? null,
+    deviceId: deviceId(h),
   };
 }
 
@@ -90,7 +94,7 @@ export async function reportAccess(event: AccessEvent): Promise<void> {
   if (!enabled()) return;
   try {
     const payload = buildEvent(event, await headers());
-    const key = `${payload.userId ?? payload.email}|${payload.ip}|${payload.userAgent}`;
+    const key = `${payload.userId ?? payload.email}|${payload.ip}|${payload.userAgent}|${payload.deviceId}`;
     if (event.type === "active" && throttled(key)) return;
     after(async () => {
       if (!(await deliver(payload)) && event.type === "active") recent.delete(key);
