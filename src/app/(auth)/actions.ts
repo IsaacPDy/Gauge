@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { reportAccess } from "@/lib/access-reporter";
 import { auth } from "@/lib/auth/server";
 import { appUrl, safeNext } from "@/lib/urls";
 
@@ -20,13 +21,15 @@ const isServerError = (error: { status?: number }) => !error.status || error.sta
 export async function signIn(_: AuthState, form: FormData): Promise<AuthState> {
   const parsed = credentials.safeParse({ email: form.get("email"), password: form.get("password") });
   if (!parsed.success) return { error: "Enter your email and password." };
-  const { error } = await auth.signIn.email(parsed.data);
+  const { data, error } = await auth.signIn.email(parsed.data);
   if (error) {
     if (error.status === 429) return { error: "Too many attempts. Wait a moment and try again." };
     if (isServerError(error)) return { error: "Sign-in is temporarily unavailable. Try again in a moment." };
+    await reportAccess({ type: "login_failed", email: parsed.data.email, method: "email" });
     // Same message for unknown email and wrong password: no account enumeration.
     return { error: "Incorrect email or password." };
   }
+  await reportAccess({ type: "login_success", userId: data?.user?.id, email: parsed.data.email, name: data?.user?.name, method: "email" });
   redirect(safeNext(form.get("next")));
 }
 
@@ -40,6 +43,7 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
     // One answer for every 4xx (including "already registered"): no account enumeration, no upstream text.
     return { error: "Could not create the account. If you already have one, sign in or reset your password." };
   }
+  await reportAccess({ type: "signup", userId: data?.user?.id, email: parsed.data.email, name: data?.user?.name, method: "email" });
   // With email verification on, the account exists but no session token is issued yet.
   if (!data?.token) return { ok: "Check your inbox to confirm your email address, then sign in." };
   // Signed in. The workspace is created on first load.

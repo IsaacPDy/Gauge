@@ -8,6 +8,7 @@ const h = vi.hoisted(() => {
   }
   return {
     RedirectSignal,
+    reportAccess: vi.fn(),
     auth: {
       signIn: { email: vi.fn() },
       signUp: { email: vi.fn() },
@@ -18,6 +19,7 @@ const h = vi.hoisted(() => {
 });
 
 vi.mock("@/lib/auth/server", () => ({ auth: h.auth }));
+vi.mock("@/lib/access-reporter", () => ({ reportAccess: h.reportAccess }));
 vi.mock("next/navigation", () => ({
   redirect: (url: string) => {
     throw new h.RedirectSignal(url);
@@ -170,5 +172,28 @@ describe("updatePassword", () => {
     h.auth.resetPassword.mockResolvedValue(ok);
     expect(await redirectedTo(updatePassword(undefined, form(good)))).toBe("/login?reset=1");
     expect(h.auth.resetPassword).toHaveBeenCalledWith({ newPassword: "new password 1", token: "tok" });
+  });
+});
+
+describe("access monitoring", () => {
+  const login = () => signIn(undefined, form({ email: "a@example.com", password: "correct horse" }));
+
+  it("reports a successful sign-in before redirecting, without the password", async () => {
+    h.reportAccess.mockClear();
+    h.auth.signIn.email.mockResolvedValue({ data: { user: { id: "u1", name: "A" } }, error: null });
+    expect(await redirectedTo(login())).not.toBeNull();
+    expect(h.reportAccess).toHaveBeenCalledExactlyOnceWith({ type: "login_success", userId: "u1", email: "a@example.com", name: "A", method: "email" });
+  });
+
+  it("reports wrong credentials as a failed login, but not outages or rate limits", async () => {
+    h.reportAccess.mockClear();
+    for (const status of [500, 429]) {
+      h.auth.signIn.email.mockResolvedValue({ data: null, error: { status } });
+      await login();
+    }
+    expect(h.reportAccess).not.toHaveBeenCalled();
+    h.auth.signIn.email.mockResolvedValue({ data: null, error: { status: 401 } });
+    await login();
+    expect(h.reportAccess).toHaveBeenCalledExactlyOnceWith({ type: "login_failed", email: "a@example.com", method: "email" });
   });
 });
